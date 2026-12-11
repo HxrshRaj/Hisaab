@@ -1,0 +1,12 @@
+fastapi==0.167.0
+uvicorn==0.56.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+pydantic==2.14.4
+jinja2==3.1.6
+python-multipart==0.0.34
+itsdangerous==2.2.0
+bcrypt==5.1.0
+qrcode==8.2
+# FastMCP lives in the 1.x line of the official MCP SDK (2.x renamed it).
+mcp==1.30.0

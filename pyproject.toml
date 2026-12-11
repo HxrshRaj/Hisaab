@@ -1,0 +1,18 @@
+[project]
+name = "hisaab"
+version = "1.0.0"
+description = "Invoices and UPI payment links, created from Claude"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# FastAPI declares dependencies and form fields as call defaults.
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
