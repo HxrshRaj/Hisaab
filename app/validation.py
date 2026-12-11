@@ -5,7 +5,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    WithJsonSchema,
+)
 
 VPA_RE = re.compile(r"[A-Za-z0-9._-]{2,255}@[A-Za-z][A-Za-z0-9]{1,63}")
 GSTIN_RE = re.compile(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
@@ -61,6 +69,11 @@ Status = Literal["draft", "sent", "client_marked_paid", "paid", "cancelled"]
 StatusFilter = Literal["draft", "sent", "client_marked_paid", "paid", "cancelled", "overdue"]
 
 
+def _number_schema(description: str, **limits: int) -> WithJsonSchema:
+    """Show Claude a plain JSON number; Pydantic's own Decimal schema is much noisier."""
+    return WithJsonSchema({"type": "number", "description": description, **limits})
+
+
 class LineItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -68,12 +81,14 @@ class LineItemIn(BaseModel):
     quantity: Annotated[
         Decimal,
         BeforeValidator(_clean_number),
-        Field(gt=0, le=100_000, decimal_places=3, description="Units or hours; decimals allowed, e.g. 1.5"),
+        Field(gt=0, le=100_000, decimal_places=3),
+        _number_schema("Units or hours; decimals allowed, e.g. 1.5", exclusiveMinimum=0, maximum=100_000),
     ]
     unit_price_rupees: Annotated[
         Decimal,
         BeforeValidator(_clean_number),
-        Field(ge=0, le=100_000_000, decimal_places=2, description="Rupees per unit, before GST, e.g. 45000"),
+        Field(ge=0, le=100_000_000, decimal_places=2),
+        _number_schema("Rupees per unit, before GST, e.g. 45000", minimum=0, maximum=100_000_000),
     ]
 
 
