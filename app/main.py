@@ -15,7 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app import mcp_server, web
 from app.auth import LoginRequired
-from app.config import IS_PRODUCTION, SECRET_KEY
+from app.config import IS_PRODUCTION, SECRET_KEY, SEED_DEMO
 from app.db import Base, SessionLocal, engine
 from app.seed import seed_demo
 
@@ -38,8 +38,9 @@ logging.getLogger("uvicorn.access").addFilter(HideTokens())
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed_demo(db)
+    if SEED_DEMO:
+        with SessionLocal() as db:
+            seed_demo(db)
     async with mcp_server.endpoint.start():
         yield
 

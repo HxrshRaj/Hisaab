@@ -27,5 +27,8 @@ if not SECRET_KEY:
         raise RuntimeError("SECRET_KEY must be set in production")
     SECRET_KEY = "local-development-only"
 
+# Tests turn this off so each test starts with an empty database.
+SEED_DEMO = os.getenv("SEED_DEMO", "1") != "0"
+
 DEMO_EMAIL = "demo@hisaab.app"
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD") or "hisaab-demo-2026"

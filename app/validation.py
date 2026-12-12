@@ -53,11 +53,14 @@ def check_email(value: str) -> str:
 
 
 def _one_line(value: str) -> str:
-    return " ".join(value.split())
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("cannot be empty")
+    return value
 
 
 Stripped = BeforeValidator(_strip)
-Name = Annotated[str, Stripped, AfterValidator(_one_line), Field(min_length=1, max_length=120)]
+Name = Annotated[str, Stripped, AfterValidator(_one_line), Field(max_length=120)]
 # For these, an empty string means "clear this field".
 Vpa = Annotated[str, Stripped, AfterValidator(check_vpa), Field(max_length=120)]
 Gstin = Annotated[str, Stripped, AfterValidator(check_gstin), Field(max_length=15)]
