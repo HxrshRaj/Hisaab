@@ -21,7 +21,7 @@ flowchart LR
 
 ## Try it
 
-- **Live app:** `https://<your-service>.onrender.com` (replace with your Render URL after deploying)
+- **Live app:** https://hisaab-88sd.onrender.com (free Render instance: the first visit after 15 idle minutes takes about a minute to wake)
 - **Demo login:** `demo@hisaab.app` / `hisaab-demo-2026`
 - **MCP URL format:** `https://<host>/mcp/<connector-token>`. Each user's own URL is in **Settings**.
 
