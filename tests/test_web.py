@@ -28,7 +28,8 @@ def form(**changes):
 
 def test_landing_and_health(client):
     assert "Try the demo" in client.get("/").text
-    assert client.get("/healthz").json() == {"status": "ok"}
+    health = client.get("/healthz").json()
+    assert health["status"] == "ok" and health["database"] in ("sqlite", "postgresql")
 
 
 def test_demo_account_is_seeded(client, db):

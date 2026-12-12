@@ -99,7 +99,7 @@ async def bad_address(request: Request, error: RequestValidationError):
 def healthz():
     # Deliberately skips the database: Render polls this, and waking Neon every
     # few seconds would use up its free compute hours.
-    return {"status": "ok"}
+    return {"status": "ok", "database": engine.dialect.name}
 
 
 app.include_router(web.router)

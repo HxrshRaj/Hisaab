@@ -223,7 +223,7 @@ It connects, checks all 8 tools are listed and calls `create_invoice` (₹45,000
 
 1. **Neon:** sign up at neon.tech and create a project, picking the region nearest your Render region (for example AWS Singapore). On the dashboard, click **Connect** and copy the connection string. The pooled one is fine. It looks like `postgresql://user:pass@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
 2. **Render:** sign up at render.com with GitHub. Choose **New → Blueprint**, pick this repository and Render reads `render.yaml`. When asked, paste the Neon string into `DATABASE_URL`. Leave `PUBLIC_BASE_URL` empty, or set it to your final URL. `SECRET_KEY` is generated for you. Click **Apply**.
-3. Wait for the build (about 2 minutes), then open `https://<service>.onrender.com/healthz`. It should return `{"status":"ok"}`. On start-up the app creates the tables and the demo account.
+3. Wait for the build (about 2 minutes), then open `https://<service>.onrender.com/healthz`. It should return `{"status":"ok","database":"postgresql"}`; `sqlite` there means `DATABASE_URL` is missing. On start-up the app creates the tables and the demo account.
 4. **Check MCP is reachable from outside:** log in as the demo user, copy the MCP URL from Settings, then from your own machine run:
    ```
    python scripts/mcp_smoke.py https://<service>.onrender.com/mcp/<token>
