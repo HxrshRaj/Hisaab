@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pill, timeline with context %}
+{% block title %}Invoices · Hisaab{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Invoices</h1>
+  <a class="button primary" href="/invoices/new">New invoice</a>
+</div>
+
+{% if not user.upi_id %}<p class="notice warn">Clients can't pay yet. <a href="/settings">Add your UPI ID</a> to put a QR code on your invoices.</p>{% endif %}
+{% if summary.awaiting_confirmation %}
+<p class="notice warn"><a href="/dashboard?status=client_marked_paid">{{ summary.awaiting_confirmation }} payment{{ "s" if summary.awaiting_confirmation != 1 }} to confirm</a>. Check your bank, then mark as paid.</p>
+{% endif %}
+
+<dl class="stats">
+  <div><dt>Outstanding</dt><dd>{{ summary.outstanding | inr }}</dd><dd class="muted">{{ summary.outstanding_count }} unpaid</dd></div>
+  <div class="overdue"><dt>Overdue</dt><dd>{{ summary.overdue | inr }}</dd><dd class="muted">{{ summary.overdue_count }} past due</dd></div>
+  <div class="collected"><dt>Collected this month</dt><dd>{{ summary.collected_this_month | inr }}</dd><dd class="muted">{{ summary.collected_count }} paid</dd></div>
+</dl>
+
+{% if not has_invoices %}
+<section class="card empty">
+  <h2>No invoices yet</h2>
+  <p><a href="/settings">Connect Claude</a> and ask for one, or make it yourself.</p>
+</section>
+{% else %}
+<form class="filters" method="get" action="/dashboard">
+  <label class="sr" for="status">Status</label>
+  <select id="status" name="status" data-autosubmit>
+    <option value="">All statuses</option>
+    {% for value, label in status_labels.items() %}<option value="{{ value }}" {{ "selected" if value == status }}>{{ label }}</option>{% endfor %}
+  </select>
+  <label class="sr" for="q">Client</label>
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Client name">
+  <button class="button">Filter</button>
+  {% if status or q %}<a href="/dashboard">Clear</a>{% endif %}
+</form>
+
+{% if invoices %}
+<table class="list">
+  <thead><tr><th>Invoice</th><th>Client</th><th>Status</th><th>Due</th><th class="num">Total</th></tr></thead>
+  <tbody>
+    {% for invoice in invoices %}
+    <tr>
+      <td class="c-number"><a href="/invoices/{{ invoice.id }}">{{ invoice.number }}</a>{% if invoice.created_by == "claude" %} <span class="by">by Claude</span>{% endif %}</td>
+      <td class="c-client">{{ invoice.client.name }}</td>
+      <td class="c-status">{{ pill(invoice) }}</td>
+      <td class="c-due">{{ invoice.due_date | date }}</td>
+      <td class="c-total num">{{ invoice.totals.total | inr }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="card empty">No invoices match. <a href="/dashboard">Show all</a></p>{% endif %}
+{% endif %}
+
+{% if activity %}
+<section class="card">
+  <h2>Recent activity</h2>
+  {{ timeline(activity, numbers) }}
+</section>
+{% endif %}
+{% endblock %}

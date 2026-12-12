@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<section class="card narrow">
+  {% if code == 404 %}
+  <h1>Page not found</h1>
+  <p>Check the link. If it's an invoice, ask the person who sent it for a new one.</p>
+  {% else %}
+  <h1>That didn't work</h1>
+  <p>Go back and try again. (Error {{ code }})</p>
+  {% endif %}
+  <p><a class="button" href="/">Go to Hisaab</a></p>
+</section>
+{% endblock %}

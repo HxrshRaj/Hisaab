@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Hisaab{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <script src="/static/app.js?v={{ asset_version }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% block header %}
+  <header class="topbar">
+    <div class="wrap topbar-row">
+      <a class="logo" href="{{ '/dashboard' if user else '/' }}">Hisaab</a>
+      <nav>
+        {% if user %}
+        <a href="/dashboard">Invoices</a>
+        <a href="/settings">Settings</a>
+        <form method="post" action="/logout"><button class="link">Log out</button></form>
+        {% else %}
+        <a href="/login">Log in</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  {% endblock %}
+  <main class="wrap">
+    {% set flash = request.session.pop("flash", None) %}
+    {% if flash %}<p class="notice {{ flash.kind }}" role="status">{{ flash.message }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

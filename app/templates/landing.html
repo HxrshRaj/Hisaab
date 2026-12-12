@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Hisaab: ask Claude for an invoice, get paid on UPI{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="pitch">
+    <h1>Ask Claude for an invoice. Get paid on UPI.</h1>
+    <p class="lead">Hisaab keeps your invoices at a link your client can open and pay. Tell Claude what you did and who to bill, then change anything you like here.</p>
+    <p class="actions">
+      {% if user %}<a class="button primary" href="/dashboard">Open your invoices</a>
+      {% else %}<a class="button primary" href="/login?demo=1">Try the demo</a>{% endif %}
+      <a class="button" href="#connect">Connect Claude</a>
+    </p>
+    <p class="muted">Demo login: <code>{{ demo_email }}</code> and <code>{{ demo_password }}</code></p>
+  </div>
+  <div class="example" aria-label="Example: a request to Claude and the invoice it creates">
+    <p class="bubble">Invoice Acme Pvt Ltd ₹45,000 for November logo and brand guide work, due in 15 days, 18% GST</p>
+    <div class="sheet mini">
+      <div class="row"><strong>Acme Pvt Ltd</strong><span class="pill sent">Sent</span></div>
+      <dl class="totals">
+        <div><dt>Logo and brand guide</dt><dd>₹45,000.00</dd></div>
+        <div><dt>CGST 9%</dt><dd>₹4,050.00</dd></div>
+        <div><dt>SGST 9%</dt><dd>₹4,050.00</dd></div>
+        <div class="grand"><dt>Total</dt><dd>₹53,100.00</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="connect" id="connect">
+  <h2>Connect Claude</h2>
+  <ol>
+    <li><a href="/login?next=/settings{% if not user %}&amp;demo=1{% endif %}">Log in</a> and copy your connector link from Settings.</li>
+    <li>In Claude, open Settings, then Connectors, and choose <strong>Add custom connector</strong>.</li>
+    <li>Paste the link, save, and ask: <q>What do my clients owe me?</q></li>
+  </ol>
+</section>
+{% endblock %}

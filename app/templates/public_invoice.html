@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ invoice.number }} from {{ business.business_name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block body_class %}public{% endblock %}
+{% block header %}{% endblock %}
+{% block content %}
+{% set totals = invoice.totals %}
+{% if invoice.status == "draft" %}<p class="banner">Draft preview. Only you can see this.</p>
+{% elif invoice.status == "paid" %}<p class="banner good">Paid{% if invoice.paid_at %} on {{ invoice.paid_at | datetime }}{% endif %}. Thank you.</p>
+{% elif invoice.status == "cancelled" %}<p class="banner">This invoice was cancelled. Please don't pay it.</p>
+{% elif invoice.status == "client_marked_paid" %}<p class="banner warn">Payment reported. {{ business.business_name }} will confirm it.</p>
+{% elif days_left < 0 %}<p class="banner bad">Overdue by {{ -days_left }} day{{ "s" if days_left != -1 }}</p>
+{% elif days_left == 0 %}<p class="banner warn">Due today</p>
+{% else %}<p class="banner">Due in {{ days_left }} day{{ "s" if days_left != 1 }}</p>{% endif %}
+
+<article class="sheet invoice">
+  <header class="inv-head">
+    <div>
+      <h1>{{ business.business_name }}</h1>
+      {% if business.address %}<p class="lines-text">{{ business.address }}</p>{% endif %}
+      {% if business.gstin %}<p>GSTIN {{ business.gstin }}</p>{% endif %}
+    </div>
+    <dl class="facts">
+      <div><dt>Invoice</dt><dd>{{ invoice.number }}</dd></div>
+      <div><dt>Issued</dt><dd>{{ invoice.issue_date | date }}</dd></div>
+      <div><dt>Due</dt><dd>{{ invoice.due_date | date }}</dd></div>
+    </dl>
+  </header>
+  <section class="bill-to">
+    <h2>Billed to</h2>
+    <p><strong>{{ invoice.client.name }}</strong></p>
+    {% if invoice.client.address %}<p class="lines-text">{{ invoice.client.address }}</p>{% endif %}
+    {% if invoice.client.gstin %}<p>GSTIN {{ invoice.client.gstin }}</p>{% endif %}
+  </section>
+  <table class="inv-lines">
+    <thead><tr><th>Description</th><th class="num">Quantity</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for item in invoice.items %}
+      <tr><td>{{ item.description }}</td><td class="num" data-label="Quantity">{{ item.quantity | qty }}</td><td class="num" data-label="Price">{{ item.unit_price_paise | inr }}</td><td class="num" data-label="Amount">{{ item.amount_paise | inr }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <dl class="totals">
+    {% if invoice.gst_rate %}
+    <div><dt>Subtotal</dt><dd>{{ totals.subtotal | inr }}</dd></div>
+    <div><dt>CGST {{ "%g" | format(invoice.gst_rate / 2) }}%</dt><dd>{{ totals.cgst | inr }}</dd></div>
+    <div><dt>SGST {{ "%g" | format(invoice.gst_rate / 2) }}%</dt><dd>{{ totals.sgst | inr }}</dd></div>
+    {% endif %}
+    <div class="grand"><dt>Total</dt><dd>{{ totals.total | inr }}</dd></div>
+  </dl>
+  {% if invoice.notes %}<section class="notes"><h2>Notes</h2><p class="lines-text">{{ invoice.notes }}</p></section>{% endif %}
+
+  {% if upi_link %}
+  <section class="pay">
+    <div class="qr" role="img" aria-label="UPI QR code for {{ totals.total | inr }}">{{ qr }}</div>
+    <div>
+      <h2>Pay with UPI</h2>
+      <p>Scan with any UPI app, or tap the button on your phone.</p>
+      <p>UPI ID: <code>{{ business.upi_id }}</code></p>
+      <a class="button primary" href="{{ upi_link }}">Pay {{ totals.total | inr }} via UPI</a>
+      {% if invoice.status == "sent" %}
+      <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?"><button class="button">I've paid</button></form>
+      {% endif %}
+    </div>
+  </section>
+  {% elif invoice.status == "sent" %}
+  <section class="pay"><div>
+    <p>Ask {{ business.business_name }} how they'd like to be paid.</p>
+    <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?"><button class="button">I've paid</button></form>
+  </div></section>
+  {% endif %}
+</article>
+<footer class="made"><button type="button" class="link" data-print>Print or save as PDF</button> <span>Made with <a href="/">Hisaab</a></span></footer>
+{% endblock %}

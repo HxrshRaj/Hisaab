@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pill, timeline with context %}
+{% block title %}{{ invoice.number if invoice else "New invoice" }} · Hisaab{% endblock %}
+
+{% macro line(item) %}
+<tr>
+  <td class="l-desc"><input name="description" value="{{ item.description }}" aria-label="Description" placeholder="What did you do?" maxlength="300"></td>
+  <td class="l-qty"><input name="quantity" value="{{ item.quantity }}" aria-label="Quantity" inputmode="decimal"></td>
+  <td class="l-price"><input name="unit_price" value="{{ item.unit_price_rupees }}" aria-label="Price in rupees" inputmode="decimal" placeholder="0.00"></td>
+  <td class="l-amount num" data-amount></td>
+  <td class="l-tools">
+    <button type="button" data-move="up" aria-label="Move up">↑</button>
+    <button type="button" data-move="down" aria-label="Move down">↓</button>
+    <button type="button" data-remove aria-label="Remove">×</button>
+  </td>
+</tr>
+{% endmacro %}
+
+{% block content %}
+{% set editable = not invoice or invoice.is_editable %}
+<div class="page-head">
+  <h1>{{ invoice.number if invoice else "New invoice" }} {% if invoice %}{{ pill(invoice) }}{% endif %}</h1>
+  {% if invoice %}<a class="button" href="/i/{{ invoice.slug }}">View invoice</a>{% endif %}
+</div>
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+{% if invoice and invoice.status == "client_marked_paid" %}
+<div class="notice warn row">
+  <span>The client says they paid {{ invoice.totals.total | inr }}. Check your bank first.</span>
+  <span class="actions">
+    <form method="post" action="/invoices/{{ invoice.id }}/paid"><button class="button good">Mark as paid</button></form>
+    <form method="post" action="/invoices/{{ invoice.id }}/not-received"><button class="button">Not received</button></form>
+  </span>
+</div>
+{% endif %}
+
+<div class="{{ 'editor' if invoice }}">
+  <form method="post" class="sheet" id="editor">
+    <input type="hidden" name="version" value="{{ version }}">
+    <fieldset {{ "disabled" if not editable }}>
+      <div class="grid">
+        <label>Client <input name="client_name" id="client_name" value="{{ fields.client_name }}" list="client-names" required maxlength="120" autocomplete="off"></label>
+        <label>Client email <input name="client_email" type="email" value="{{ fields.client_email }}"></label>
+        <label>Client GSTIN <input name="client_gstin" value="{{ fields.client_gstin }}" maxlength="15" class="upper"></label>
+        <label>Client address <textarea name="client_address" rows="2">{{ fields.client_address }}</textarea></label>
+      </div>
+      <datalist id="client-names">{% for client in clients %}<option value="{{ client.name }}"></option>{% endfor %}</datalist>
+
+      <table class="lines">
+        <thead><tr><th>Description</th><th>Quantity</th><th>Price (₹)</th><th class="num">Amount</th><th><span class="sr">Arrange</span></th></tr></thead>
+        <tbody id="lines">{% for item in fields.line_items %}{{ line(item) }}{% endfor %}</tbody>
+      </table>
+      <template id="line-template">{{ line({"description": "", "quantity": "1", "unit_price_rupees": ""}) }}</template>
+      {% if editable %}<button type="button" class="button" id="add-line">Add line</button>{% endif %}
+
+      <div class="grid lower">
+        <div class="stack">
+          <label>Due date <input type="date" name="due_date" value="{{ fields.due_date }}" required></label>
+          <label>GST
+            <select name="gst_rate" id="gst_rate">
+              {% for rate in gst_rates %}<option value="{{ rate }}" {{ "selected" if rate == fields.gst_rate }}>{{ rate }}%</option>{% endfor %}
+            </select>
+          </label>
+          <label>Notes for the client <textarea name="notes" rows="3" maxlength="2000">{{ fields.notes }}</textarea></label>
+        </div>
+        <dl class="totals" id="totals" aria-live="polite">
+          <div><dt>Subtotal</dt><dd data-total="subtotal">{{ (invoice.totals.subtotal if invoice else 0) | inr }}</dd></div>
+          <div data-gst><dt>CGST <span data-half></span></dt><dd data-total="cgst">{{ (invoice.totals.cgst if invoice else 0) | inr }}</dd></div>
+          <div data-gst><dt>SGST <span data-half></span></dt><dd data-total="sgst">{{ (invoice.totals.sgst if invoice else 0) | inr }}</dd></div>
+          <div class="grand"><dt>Total</dt><dd data-total="total">{{ (invoice.totals.total if invoice else 0) | inr }}</dd></div>
+        </dl>
+      </div>
+      {% if editable %}<button class="button primary">{{ "Save changes" if invoice else "Save draft" }}</button>{% endif %}
+    </fieldset>
+  </form>
+
+  {% if invoice %}
+  <aside class="stack">
+    <section class="card">
+      <h2>Public link</h2>
+      {% if invoice.status == "draft" %}<p class="muted">Only you can open this until you mark the invoice as sent.</p>{% endif %}
+      <div class="copy"><input id="public-link" value="{{ public_url }}" readonly aria-label="Public link"><button type="button" class="button" data-copy="public-link">Copy</button></div>
+      {% if editable %}
+      <div class="actions">
+        {% if invoice.status == "draft" %}<form method="post" action="/invoices/{{ invoice.id }}/sent"><button class="button primary">Mark as sent</button></form>{% endif %}
+        {% if invoice.status != "client_marked_paid" %}<form method="post" action="/invoices/{{ invoice.id }}/paid" data-confirm="Mark {{ invoice.number }} as paid? You can't edit it afterwards."><button class="button good">Mark as paid</button></form>{% endif %}
+        <form method="post" action="/invoices/{{ invoice.id }}/cancel" data-confirm="Cancel {{ invoice.number }}? This can't be undone."><button class="button danger">Cancel invoice</button></form>
+      </div>
+      {% endif %}
+    </section>
+    <section class="card">
+      <h2>Activity</h2>
+      {{ timeline(invoice.activity) }}
+    </section>
+  </aside>
+  {% endif %}
+</div>
+<script type="application/json" id="clients">{{ clients | tojson }}</script>
+{% endblock %}

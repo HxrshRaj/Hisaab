@@ -1,0 +1,16 @@
+{% macro pill(invoice) %}{% set s = display_status(invoice) %}<span class="pill {{ s }}">{{ status_labels[s] }}</span>{% endmacro %}
+
+{% macro timeline(entries, numbers=None) %}
+<ol class="timeline">
+  {% for entry in entries %}
+  <li class="{{ entry.actor }}">
+    <span>
+      {% if numbers and entry.invoice_id in numbers %}<a href="/invoices/{{ entry.invoice_id }}">{{ numbers[entry.invoice_id] }}</a>: {% endif %}
+      {{ entry.action }} by {{ actors[entry.actor] }}
+    </span>
+    {% if entry.detail %}<span class="detail">{{ entry.detail }}</span>{% endif %}
+    <time>{{ entry.at | datetime }}</time>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
