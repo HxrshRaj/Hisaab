@@ -1,7 +1,7 @@
 import os
 
 # Must be set before the app is imported. CI also runs the suite against PostgreSQL.
-os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite://")
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or "sqlite://"
 os.environ.pop("PUBLIC_BASE_URL", None)
 os.environ["SEED_DEMO"] = "0"
 

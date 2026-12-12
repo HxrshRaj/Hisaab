@@ -1,0 +1,21 @@
+# Render Blueprint: one free web service. The database is Neon's free tier (see README).
+services:
+  - type: web
+    name: hisaab
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # Tables are created on start-up (SQLAlchemy create_all), then the demo account is seeded.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string when Render asks
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO_PASSWORD
+        value: hisaab-demo-2026 # shown on the landing page on purpose
+      - key: PUBLIC_BASE_URL
+        sync: false # optional: Render's own URL is used when this is empty
