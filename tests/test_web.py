@@ -177,7 +177,7 @@ def test_public_page_shows_only_that_invoice(client, db, alice):
     page = client.get(f"/i/{shown.slug}").text  # Not logged in.
     assert "Shown Client" in page and shown.number in page and "Thanks!" in page
     assert "Hidden Client" not in page and hidden.number not in page
-    assert alice.email not in page and alice.connector_token not in page
+    assert alice.email not in page and alice.mcp_token not in page
     assert "upi://pay?pa=asha%40okhdfcbank&amp;pn=Alice%20Studio&amp;am=45000.00" in page
     assert re.search(r"Pay ₹45,000.00 via UPI", page) and "<svg" in page
     assert client.get("/i/not-a-real-slug").status_code == 404
@@ -232,7 +232,9 @@ def test_client_cannot_pay_cancelled_invoice(client, db, alice):
 def test_settings_profile_and_validation(client, db, alice):
     login(client, alice)
     page = client.get("/settings").text
-    assert f"http://localhost:8000/mcp/{alice.connector_token}" in page
+    # Only a fingerprint of the link is stored, so Settings shows its last characters, not the link.
+    assert alice.mcp_token not in page and f"…{alice.mcp_token[-4:]}" in page
+    assert "http://localhost:8000/mcp" in page  # the OAuth connector URL
     response = client.post("/settings", data={"business_name": "A", "upi_id": "alice", "gstin": "x"})
     assert response.status_code == 422 and "UPI ID: UPI ID must look like name@bank" in response.text
     client.post(
@@ -244,8 +246,12 @@ def test_settings_profile_and_validation(client, db, alice):
 
 @pytest.mark.parametrize("path", ["/settings/regenerate-token"])
 def test_regenerate_token(client, db, alice, path):
-    old = alice.connector_token
+    old = alice.mcp_token
     login(client, alice)
-    client.post(path)
-    db.expire_all()
-    assert alice.connector_token != old and len(alice.connector_token) >= 40
+    page = client.post(path).text
+    new = page.split('id="new-link" value="http://localhost:8000/mcp/')[1].split('"')[0]
+    assert new != old and len(new) >= 40
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    assert client.post(f"/mcp/{old}", json=body, headers=headers).status_code == 401
+    assert client.post(f"/mcp/{new}", json=body, headers=headers).status_code == 200

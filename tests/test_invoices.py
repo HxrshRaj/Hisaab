@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app import services
 from app.clock import today
+from app.gst import fy_label
 from app.models import ActivityLog
 from app.validation import HisaabError
 from tests.conftest import item, make_invoice
@@ -12,15 +13,19 @@ from tests.conftest import item, make_invoice
 
 def test_numbers_count_up_per_user(db, alice, bob):
     numbers = [make_invoice(db, alice).number for _ in range(3)]
-    year = today().year
-    assert numbers == [f"HSB-{year}-0001", f"HSB-{year}-0002", f"HSB-{year}-0003"]
-    assert make_invoice(db, bob).number == f"HSB-{year}-0001"
+    fy = fy_label(today())
+    assert numbers == [f"HSB-{fy}-0001", f"HSB-{fy}-0002", f"HSB-{fy}-0003"]
+    assert make_invoice(db, bob).number == f"HSB-{fy}-0001"
 
 
-def test_numbering_restarts_each_year(db, alice):
-    make_invoice(db, alice, issue_date=date(2025, 12, 30), due_date=date(2026, 1, 10))
-    make_invoice(db, alice, issue_date=date(2025, 12, 31), due_date=date(2026, 1, 10))
-    assert make_invoice(db, alice, issue_date=date(2026, 1, 2)).number == "HSB-2026-0001"
+def test_numbering_restarts_each_financial_year(db, alice):
+    """India's financial year starts on 1 April, so that is when the serial starts again."""
+    first = make_invoice(db, alice, issue_date=date(2025, 12, 30), due_date=date(2026, 4, 10))
+    second = make_invoice(db, alice, issue_date=date(2026, 3, 31), due_date=date(2026, 4, 10))
+    third = make_invoice(db, alice, issue_date=date(2026, 4, 1), due_date=date(2026, 4, 10))
+    assert (first.number, second.number) == ("HSB-2025-26-0001", "HSB-2025-26-0002")
+    assert third.number == "HSB-2026-27-0001"
+    assert all(len(n) <= 16 for n in (first.number, second.number, third.number))  # GST's limit
 
 
 def test_slugs_are_unguessable(db, alice):

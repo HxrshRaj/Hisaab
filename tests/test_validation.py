@@ -24,7 +24,7 @@ def test_blank_upi_id_clears_it():
 
 
 def test_valid_gstin_is_uppercased():
-    assert ProfileUpdate(gstin=" 29abcde1234f1z5 ").gstin == "29ABCDE1234F1Z5"
+    assert ProfileUpdate(gstin=" 27aapfu0939f1zv ").gstin == "27AAPFU0939F1ZV"
 
 
 @pytest.mark.parametrize("gstin", ["29ABCDE1234F1Z", "29ABCDE1234F1X5", "AAABCDE1234F1Z5", "29ABCDE1234F0Z5"])

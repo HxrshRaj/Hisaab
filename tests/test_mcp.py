@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.clock import today
+from app.gst import fy_label
 from app.models import ActivityLog, Invoice, User
 from tests.conftest import make_invoice
 
@@ -18,7 +19,7 @@ def rpc(client, token, method, params=None):
 
 
 def call(client, user, tool, **arguments):
-    response = rpc(client, user.connector_token, "tools/call", {"name": tool, "arguments": arguments})
+    response = rpc(client, user.mcp_token, "tools/call", {"name": tool, "arguments": arguments})
     assert response.status_code == 200, response.text
     result = response.json()["result"]
     return result["isError"], (
@@ -42,13 +43,13 @@ def last_log(db) -> ActivityLog:
 def test_initialize_and_list_tools(client, alice):
     init = rpc(
         client,
-        alice.connector_token,
+        alice.mcp_token,
         "initialize",
         {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
     )
     assert init.status_code == 200
     assert init.json()["result"]["serverInfo"]["name"] == "Hisaab"
-    tools = {t["name"] for t in rpc(client, alice.connector_token, "tools/list").json()["result"]["tools"]}
+    tools = {t["name"] for t in rpc(client, alice.mcp_token, "tools/list").json()["result"]["tools"]}
     assert tools == {
         "create_invoice",
         "list_invoices",
@@ -58,6 +59,10 @@ def test_initialize_and_list_tools(client, alice):
         "cancel_invoice",
         "get_summary",
         "update_business_profile",
+        "send_payment_reminder",
+        "list_clients",
+        "save_client",
+        "create_recurring_invoice",
     }
 
 
@@ -69,13 +74,13 @@ def test_unknown_or_missing_token_is_refused(client, alice, path):
 
 
 def test_get_is_not_supported(client, alice):
-    assert client.get(f"/mcp/{alice.connector_token}", headers=HEADERS).status_code == 405
+    assert client.get(f"/mcp/{alice.mcp_token}", headers=HEADERS).status_code == 405
 
 
 def test_create_invoice(client, db, alice):
     error, result = call(client, alice, "create_invoice", **ACME, client_email="ap@acme.example")
     assert not error
-    assert result["invoice_number"] == f"HSB-{today().year}-0001"
+    assert result["invoice_number"] == f"HSB-{fy_label(today())}-0001"
     assert (result["subtotal"], result["cgst"], result["sgst"], result["total"]) == (
         "₹45,000.00",
         "₹4,050.00",
@@ -104,7 +109,7 @@ def test_create_invoice_warns_without_upi_id(client, db, alice):
     alice.upi_id = ""
     db.commit()
     error, result = call(client, alice, "create_invoice", **ACME)
-    assert not error and "update_business_profile" in result["warning"]
+    assert not error and "update_business_profile" in result["warnings"][0]
 
 
 @pytest.mark.parametrize(
@@ -239,10 +244,11 @@ def test_get_summary(client, db, alice):
 
 def test_update_business_profile(client, db, alice):
     error, result = call(
-        client, alice, "update_business_profile", upi_id="alice@ybl", gstin="29abcde1234f1z5", address="Pune"
+        client, alice, "update_business_profile", upi_id="alice@ybl", gstin="27aapfu0939f1zv", address="Pune"
     )
-    assert not error and result["upi_id"] == "alice@ybl" and result["gstin"] == "29ABCDE1234F1Z5"
-    assert (last_log(db).actor, last_log(db).detail) == ("claude", "upi id, gstin, address")
+    assert not error and result["upi_id"] == "alice@ybl" and result["gstin"] == "27AAPFU0939F1ZV"
+    assert result["state"] == "Maharashtra"  # read from the GSTIN
+    assert (last_log(db).actor, last_log(db).detail) == ("claude", "upi id, gstin, state code, address")
     db.expire_all()
     assert db.get(User, alice.id).upi_id == "alice@ybl"
 
@@ -271,10 +277,10 @@ def test_unknown_tool(client, alice):
 def test_regenerated_token_stops_the_old_link(client, db, alice):
     from app import services
 
-    old = alice.connector_token
-    services.regenerate_token(db, alice)
+    old = alice.mcp_token
+    new = services.regenerate_token(db, alice)
     assert rpc(client, old, "tools/list").status_code == 401
-    assert rpc(client, alice.connector_token, "tools/list").status_code == 200
+    assert rpc(client, new, "tools/list").status_code == 200
 
 
 def test_tokens_are_hidden_in_access_logs():
