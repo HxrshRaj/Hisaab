@@ -32,3 +32,23 @@ SEED_DEMO = os.getenv("SEED_DEMO", "1") != "0"
 
 DEMO_EMAIL = "demo@hisaab.app"
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD") or "hisaab-demo-2026"
+
+# Run Alembic migrations when the app starts (tests build tables directly instead).
+MIGRATE_ON_START = os.getenv("MIGRATE_ON_START", "1") != "0"
+
+# Sign-in options. Each one switches on only when its settings are present, so the
+# app runs (with password sign-in for the demo) before anything is configured.
+GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "").strip()
+GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+GITHUB_LOGIN_ENABLED = bool(GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET)
+
+# Email (sign-in links and payment reminders) through Brevo's free plan.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
+MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "Hisaab").strip()
+EMAIL_ENABLED = bool(BREVO_API_KEY and MAIL_FROM)
+
+# The daily job (recurring invoices, reminders) is called by a scheduler with this secret.
+CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
+
+LOG_FORMAT = os.getenv("LOG_FORMAT", "json" if IS_PRODUCTION else "text")

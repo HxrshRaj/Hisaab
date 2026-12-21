@@ -6,7 +6,8 @@ services:
     plan: free
     region: singapore
     buildCommand: pip install -r requirements.txt
-    # Tables are created on start-up (SQLAlchemy create_all), then the demo account is seeded.
+    # On start-up Alembic brings the schema up to date (a database from before migrations is
+    # stamped as the baseline first), then the demo account is seeded.
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
     healthCheckPath: /healthz
     autoDeploy: true
@@ -19,3 +20,14 @@ services:
         value: hisaab-demo-2026 # shown on the landing page on purpose
       - key: PUBLIC_BASE_URL
         sync: false # optional: Render's own URL is used when this is empty
+      # Optional features: each switches on only when its values are set.
+      - key: GITHUB_CLIENT_ID # "Continue with GitHub" (github.com/settings/developers)
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: BREVO_API_KEY # email sign-in links and payment reminders (Brevo free plan)
+        sync: false
+      - key: MAIL_FROM # a sender address verified in Brevo
+        sync: false
+      - key: CRON_SECRET # shared with the GitHub Actions daily job
+        sync: false

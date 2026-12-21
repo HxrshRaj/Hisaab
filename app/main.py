@@ -1,23 +1,32 @@
 """The FastAPI application: web pages at /, MCP tools at /mcp/<token>."""
 
+import hmac
 import logging
 import re
+import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Route
 
-from app import mcp_server, web
-from app.auth import LoginRequired
-from app.config import IS_PRODUCTION, SECRET_KEY, SEED_DEMO
+from app import accounts, logs, mcp_server, migrate, oauth, reminders, web
+from app.auth import CsrfFailed, LoginRequired
+from app.config import CRON_SECRET, IS_PRODUCTION, LOG_FORMAT, MIGRATE_ON_START, SECRET_KEY, SEED_DEMO
 from app.db import Base, SessionLocal, engine
 from app.seed import seed_demo
+
+logs.configure(LOG_FORMAT)
+access_log = logging.getLogger("hisaab.access")
 
 
 class HideTokens(logging.Filter):
@@ -37,7 +46,10 @@ logging.getLogger("uvicorn.access").addFilter(HideTokens())
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
+    if MIGRATE_ON_START:
+        migrate.upgrade(engine)
+    else:
+        Base.metadata.create_all(engine)
     if SEED_DEMO:
         with SessionLocal() as db:
             seed_demo(db)
@@ -48,25 +60,47 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Hisaab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 SECURITY_HEADERS = {
-    "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' data:; base-uri 'none'; "
-        "form-action 'self'; frame-ancestors 'none'; object-src 'none'"
-    ),
+    "Content-Security-Policy": web.csp(),
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
 }
+if IS_PRODUCTION:
+    SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+# Called by machines (MCP and OAuth clients, the scheduler), not by forms, so no Origin check.
+NO_ORIGIN_CHECK = ("/mcp", "/token", "/register", "/revoke", "/authorize", "/tasks/")
 
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
-    """Reject forms posted from other sites, and add security headers."""
-    if request.method == "POST" and not request.url.path.startswith("/mcp"):
+    """Reject forms posted from other sites, add security headers, and log each request."""
+    request_id = request.headers.get("x-request-id", "")[:64] or secrets.token_hex(8)
+    logs.request_id.set(request_id)
+    started = time.perf_counter()
+    if request.method == "POST" and not request.url.path.startswith(NO_ORIGIN_CHECK):
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).netloc != request.headers.get("host"):
             return PlainTextResponse("Cross-site request refused", 403)
     response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
+    response.headers["X-Request-ID"] = request_id
+    path = re.sub(r"/mcp/[^/?]+", "/mcp/[hidden]", request.url.path)
+    access_log.info(
+        "%s %s %s",
+        request.method,
+        path,
+        response.status_code,
+        extra={
+            "method": request.method,
+            "path": path,
+            "status": response.status_code,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        },
+    )
     return response
 
 
@@ -85,9 +119,18 @@ async def go_to_login(request: Request, error: LoginRequired):
     return RedirectResponse(error.url, 303)
 
 
+@app.exception_handler(CsrfFailed)
+async def csrf_failed(request: Request, error: CsrfFailed):
+    message = "This form expired or came from somewhere else. Go back, reload the page and try again."
+    return web.render(request, "error.html", {"code": 403, "message": message}, 403)
+
+
 @app.exception_handler(HTTPException)
 async def error_page(request: Request, error: HTTPException):
-    return web.render(request, "error.html", {"code": error.status_code}, error.status_code)
+    response = web.render(request, "error.html", {"code": error.status_code}, error.status_code)
+    if error.headers:
+        response.headers.update(error.headers)
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -97,11 +140,50 @@ async def bad_address(request: Request, error: RequestValidationError):
 
 @app.get("/healthz")
 def healthz():
-    # Deliberately skips the database: Render polls this, and waking Neon every
-    # few seconds would use up its free compute hours.
+    """Liveness. Deliberately skips the database: Render polls this, and waking Neon every
+    few seconds would use up its free compute hours."""
     return {"status": "ok", "database": engine.dialect.name}
 
 
+def _readiness() -> dict:
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+    current, head = migrate.current_revision(engine), migrate.head_revision()
+    return {"database": "ok", "migration": current, "migration_head": head, "migrated": current == head}
+
+
+@app.get("/readyz")
+async def readyz():
+    """Readiness: the database answers and the schema is at the newest migration."""
+    try:
+        state = await anyio.to_thread.run_sync(_readiness)
+    except Exception as error:  # noqa: BLE001 - report any failure as not ready
+        logging.getLogger("hisaab").warning("Not ready: %s", type(error).__name__)
+        return JSONResponse({"status": "unavailable", "database": "unreachable"}, 503)
+    ready = state["migrated"] or not MIGRATE_ON_START
+    return JSONResponse({"status": "ok" if ready else "migrating", **state}, 200 if ready else 503)
+
+
+@app.post("/tasks/daily")
+async def daily_job(request: Request):
+    """Issue due recurring invoices and send reminders. Called once a day by a scheduler."""
+    sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not CRON_SECRET or not hmac.compare_digest(sent, CRON_SECRET):
+        return JSONResponse({"error": "unauthorized"}, 401)
+
+    def work():
+        with SessionLocal() as db:
+            return reminders.run_daily(db)
+
+    result = await anyio.to_thread.run_sync(work)
+    return {"invoices_issued": result.invoices_issued, "reminders_sent": result.reminders_sent}
+
+
+for route in oauth.routes():
+    app.router.routes.append(route)
+app.include_router(accounts.router)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+# /mcp takes OAuth bearer tokens; /mcp/<connector-token> is the older secret-link form.
+app.router.routes.append(Route("/mcp", mcp_server.endpoint, methods=["GET", "POST", "DELETE"]))
 app.mount("/mcp", mcp_server.endpoint)
