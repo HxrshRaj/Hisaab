@@ -24,6 +24,10 @@ EXPECTED_TOOLS = {
     "cancel_invoice",
     "get_summary",
     "update_business_profile",
+    "send_payment_reminder",
+    "list_clients",
+    "save_client",
+    "create_recurring_invoice",
 }
 
 
