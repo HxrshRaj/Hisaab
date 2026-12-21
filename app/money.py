@@ -42,22 +42,26 @@ class Totals:
     subtotal: int
     cgst: int
     sgst: int
+    igst: int = 0
 
     @property
     def gst(self) -> int:
-        return self.cgst + self.sgst
+        return self.cgst + self.sgst + self.igst
 
     @property
     def total(self) -> int:
         return self.subtotal + self.gst
 
 
-def compute_totals(lines: Iterable[tuple[Decimal, int]], gst_rate: int) -> Totals:
-    """Each line is rounded to the paisa, then each GST half is rounded on the subtotal.
+def compute_totals(lines: Iterable[tuple[Decimal, int]], gst_rate: int, inter_state: bool = False) -> Totals:
+    """Each line is rounded to the paisa, then the tax is rounded on the subtotal.
 
-    CGST and SGST are separate taxes at half the rate each, so they are rounded
-    separately and always come out equal.
+    Inside one state, CGST and SGST are separate taxes at half the rate each, so they are
+    rounded separately and always come out equal. Across states (or for exports) the
+    whole rate is charged as IGST.
     """
     subtotal = sum(line_amount(quantity, price) for quantity, price in lines)
+    if inter_state:
+        return Totals(subtotal=subtotal, cgst=0, sgst=0, igst=_round(Decimal(subtotal) * gst_rate / 100))
     half = _round(Decimal(subtotal) * gst_rate / 200)
     return Totals(subtotal=subtotal, cgst=half, sgst=half)
