@@ -1,0 +1,30 @@
+name: Daily job
+
+# Issues due recurring invoices and sends payment reminders on the live server.
+# Render's free plan has no cron jobs, so a free GitHub Actions schedule calls the app.
+# Needs two repository secrets: HISAAB_URL (e.g. https://hisaab-88sd.onrender.com) and
+# CRON_SECRET (the same value as the CRON_SECRET environment variable on Render).
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 09:00 IST
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the server and run the daily job
+        env:
+          HISAAB_URL: ${{ secrets.HISAAB_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$HISAAB_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "HISAAB_URL or CRON_SECRET is not set; skipping."; exit 0
+          fi
+          # The free instance may be asleep: wait for it to come up (up to ~3 minutes).
+          for i in $(seq 1 18); do
+            if curl -fsS --max-time 20 "$HISAAB_URL/readyz" > /dev/null; then break; fi
+            sleep 10
+          done
+          curl -fsS --max-time 120 -X POST -H "Authorization: Bearer $CRON_SECRET" "$HISAAB_URL/tasks/daily"
