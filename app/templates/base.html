@@ -17,9 +17,12 @@
       <nav>
         {% if user %}
         <a href="/dashboard">Invoices</a>
+        <a href="/clients">Clients</a>
+        <a href="/recurring">Recurring</a>
         <a href="/settings">Settings</a>
-        <form method="post" action="/logout"><button class="link">Log out</button></form>
+        <form method="post" action="/logout">{{ csrf_field(request) }}<button class="link">Log out</button></form>
         {% else %}
+        <a href="/connect">Connect Claude</a>
         <a href="/login">Log in</a>
         {% endif %}
       </nav>

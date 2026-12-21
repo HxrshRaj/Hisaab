@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Connect Hisaab to Claude{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Connect Hisaab to Claude in 3 steps</h1>
+  <ol class="steps">
+    <li><strong>Copy the connector URL:</strong>
+      <div class="copy"><input id="oauth-url" value="{{ oauth_url }}" readonly aria-label="Connector URL"><button type="button" class="button" data-copy="oauth-url">Copy</button></div>
+    </li>
+    <li><strong>In Claude,</strong> open <em>Settings → Connectors → Add custom connector</em>, name it Hisaab, paste the URL and save. Leave the advanced OAuth fields empty.</li>
+    <li><strong>Click Connect.</strong> Claude opens Hisaab: sign in (or sign up) and press <em>Allow</em>. Then ask Claude <q>Who owes me money?</q></li>
+  </ol>
+  <p class="muted">Claude registers itself with Hisaab (OAuth dynamic client registration) and gets a token that only works for your account. Disconnect it any time from Settings.</p>
+  <h2>Other MCP clients</h2>
+  <p>Clients that can't sign in with OAuth can use a secret link from <a href="/settings#connect">Settings</a> instead, for example through <code>npx mcp-remote &lt;link&gt;</code> in Claude Desktop's config.</p>
+</section>
+{% endblock %}

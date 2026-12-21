@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Hisaab{% endblock %}
+{% block content %}
+<section class="card narrow">
+  {% if error %}
+  <h1>Link not valid</h1>
+  <p class="notice error" role="alert">{{ error }}</p>
+  <p><a class="button" href="/login">Get a new link</a></p>
+  {% else %}
+  <h1>Sign in to Hisaab</h1>
+  <form method="post" action="/login/link" class="stack">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="button primary">Sign in</button>
+  </form>
+  <p class="muted">The extra click stops email scanners from using up your link.</p>
+  {% endif %}
+</section>
+{% endblock %}

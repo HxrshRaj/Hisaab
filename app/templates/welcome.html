@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Welcome · Hisaab{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Welcome to Hisaab</h1>
+  <p>Tell us what to print on your invoices. You can change all of this later in Settings.</p>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/welcome" class="stack">
+    {{ csrf_field(request) }}
+    <label>Business name <input name="business_name" value="{{ fields.business_name }}" required maxlength="120" placeholder="Studio Asha"></label>
+    <label>UPI ID <input name="upi_id" value="{{ fields.upi_id }}" placeholder="name@bank" autocapitalize="none" spellcheck="false"><small>Where clients pay. Optional for now.</small></label>
+    <label>GSTIN <input name="gstin" value="{{ fields.gstin }}" maxlength="15" class="upper" placeholder="Only if you are GST-registered"></label>
+    <label>State (if you have no GSTIN)
+      <select name="state_code"><option value="">Choose…</option>{% for code, name in states.items() %}<option value="{{ code }}" {{ "selected" if code == fields.state_code }}>{{ name }} ({{ code }})</option>{% endfor %}</select>
+    </label>
+    <button class="button primary">Continue</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Recurring invoices · Hisaab{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Recurring invoices</h1><a class="button primary" href="/recurring/new">New schedule</a></div>
+<p class="muted">Hisaab issues these once a day, and again whenever you open the dashboard, so none are missed while the free server sleeps.</p>
+{% if schedules %}
+<table class="list">
+  <thead><tr><th>Client</th><th>Every</th><th>Next invoice</th><th class="num">Amount</th><th>Sends</th><th></th></tr></thead>
+  <tbody>
+  {% for s in schedules %}
+  <tr class="{{ '' if s.active else 'muted' }}">
+    <td>{{ s.client.name }}</td>
+    <td data-label="Every">{{ s.frequency }}</td>
+    <td data-label="Next">{{ s.next_issue_date | date if s.active else "Stopped" }}</td>
+    <td class="num" data-label="Amount">{{ totals[s.id] | inr }}</td>
+    <td data-label="Sends">{{ "Live link at once" if s.auto_send else "Draft for review" }}</td>
+    <td>{% if s.active %}<form method="post" action="/recurring/{{ s.id }}/stop" data-confirm="Stop issuing this invoice?">{{ csrf_field(request) }}<button class="button danger">Stop</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="card empty"><p>No recurring invoices yet. Use them for retainers and monthly work.</p></section>
+{% endif %}
+{% endblock %}

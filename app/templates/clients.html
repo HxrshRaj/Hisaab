@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Clients · Hisaab{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Clients</h1><a class="button primary" href="/clients/new">Add client</a></div>
+{% if clients %}
+<table class="list">
+  <thead><tr><th>Name</th><th>Email</th><th>GSTIN</th><th>State</th><th class="num">Invoices</th><th class="num">Owes you</th></tr></thead>
+  <tbody>
+  {% for client in clients %}
+  <tr>
+    <td><a href="/clients/{{ client.id }}">{{ client.name }}</a></td>
+    <td data-label="Email">{{ client.email or "–" }}</td>
+    <td data-label="GSTIN">{{ client.gstin or "–" }}</td>
+    <td data-label="State">{{ places.get(client.state_code, "–") }}</td>
+    <td class="num" data-label="Invoices"><a href="/dashboard?q={{ client.name | urlencode }}">{{ counts.get(client.id, 0) }}</a></td>
+    <td class="num" data-label="Owes you">{{ owed.get(client.id, 0) | inr }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<section class="card empty"><p>No clients yet. They're added when you invoice someone new, or you can add one now.</p></section>
+{% endif %}
+{% endblock %}

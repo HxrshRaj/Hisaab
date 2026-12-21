@@ -3,30 +3,71 @@
 {% block content %}
 <div class="page-head"><h1>Settings</h1></div>
 {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+{% if new_link %}
+<section class="notice warn" role="status">
+  <p><strong>Your new connector link.</strong> Copy it now: Hisaab keeps only a fingerprint of it, so it can't be shown again.</p>
+  <div class="copy"><input id="new-link" value="{{ new_link }}" readonly aria-label="New connector link" spellcheck="false"><button type="button" class="button" data-copy="new-link">Copy</button></div>
+</section>
+{% endif %}
 <div class="two">
   <section class="card">
     <h2>Business profile</h2>
     <form method="post" action="/settings" class="stack">
+      {{ csrf_field(request) }}
       <label>Business name <input name="business_name" value="{{ fields.business_name }}" required maxlength="120"></label>
       <label>UPI ID <input name="upi_id" value="{{ fields.upi_id }}" placeholder="name@bank" autocapitalize="none" spellcheck="false"><small>Clients pay here. Check it carefully: a wrong ID sends money to someone else.</small></label>
-      <label>GSTIN <input name="gstin" value="{{ fields.gstin }}" maxlength="15" class="upper" placeholder="Optional"></label>
+      <label>GSTIN <input name="gstin" value="{{ fields.gstin }}" maxlength="15" class="upper" placeholder="Optional"><small>Checked with the official check-character rule. Your state is read from it.</small></label>
+      <label>State (if you have no GSTIN)
+        <select name="state_code"><option value="">Not set</option>{% for code, name in states.items() %}<option value="{{ code }}" {{ "selected" if code == fields.state_code }}>{{ name }} ({{ code }})</option>{% endfor %}</select>
+      </label>
       <label>Address <textarea name="address" rows="3">{{ fields.address }}</textarea></label>
+      <label class="check"><input type="checkbox" name="reminders_enabled" {{ "checked" if fields.reminders_enabled }} {{ "disabled" if not email_ready }}> Email clients a reminder 2 days before the due date, and 1 and 7 days after it, while unpaid.</label>
+      {% if not email_ready %}<small class="muted">Email isn't set up on this server yet, so reminders are off.</small>{% endif %}
       <button class="button primary">Save profile</button>
     </form>
   </section>
 
   <section class="card" id="connect">
     <h2>Connect to Claude</h2>
-    <ol>
-      <li>Copy your connector link.
-        <div class="copy"><input id="mcp-url" value="{{ mcp_url }}" readonly aria-label="Connector link" spellcheck="false"><button type="button" class="button" data-copy="mcp-url">Copy</button></div>
-      </li>
-      <li>In Claude, open Settings, then Connectors, and choose <strong>Add custom connector</strong>.</li>
-      <li>Paste the link and save. Leave the sign-in fields empty.</li>
-      <li>Ask Claude: <q>What do my clients owe me?</q></li>
-    </ol>
-    <p class="muted">Anyone with this link can manage your invoices, so keep it private. If it leaks, replace it.</p>
-    <form method="post" action="/settings/regenerate-token" data-confirm="Replace your connector link? Claude will stop working until you paste in the new one."><button class="button danger">Regenerate link</button></form>
+    <p><strong>Recommended:</strong> add a custom connector in Claude with this URL, then click Connect and allow access. <a href="/connect">Step-by-step guide</a>.</p>
+    <div class="copy"><input id="oauth-url" value="{{ oauth_url }}" readonly aria-label="Connector URL"><button type="button" class="button" data-copy="oauth-url">Copy</button></div>
+
+    <h3>Connected apps</h3>
+    {% if apps %}
+    <ul class="plain">
+      {% for app in apps %}
+      <li class="row"><span>{{ app.client }} <small class="muted">since {{ app.since | datetime }}{% if app.last_used %}, last used {{ app.last_used | datetime }}{% endif %}</small></span>
+        <form method="post" action="/settings/apps/{{ app.grant_id }}/revoke" data-confirm="Disconnect {{ app.client }}?">{{ csrf_field(request) }}<button class="button danger">Disconnect</button></form></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+
+    <h3>Secret links</h3>
+    <p class="muted">For MCP clients without OAuth. Anyone with a link can manage your invoices, so keep them private and revoke any that leak.</p>
+    {% if links %}
+    <ul class="plain">
+      {% for link in links %}
+      <li class="row"><span>{{ link.label }} <code>…{{ link.hint }}</code> <small class="muted">made {{ link.created_at | datetime }}{% if link.last_used_at %}, last used {{ link.last_used_at | datetime }}{% else %}, never used{% endif %}</small></span>
+        <form method="post" action="/settings/links/{{ link.id }}/revoke" data-confirm="Revoke {{ link.label }}? Anything using it stops working.">{{ csrf_field(request) }}<button class="button danger">Revoke</button></form></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No secret links.</p>{% endif %}
+    <form method="post" action="/settings/links" class="row">
+      {{ csrf_field(request) }}
+      <input name="label" placeholder="Label, e.g. Claude Desktop" maxlength="60" aria-label="Label for the new link">
+      <button class="button">Create secret link</button>
+    </form>
+    <form method="post" action="/settings/regenerate-token" data-confirm="Revoke every secret link and make one new one?">{{ csrf_field(request) }}<button class="link">Revoke all and make a new one</button></form>
   </section>
 </div>
+
+<section class="card">
+  <h2>Security log</h2>
+  {% if events %}
+  <table class="list">
+    <thead><tr><th>When</th><th>Event</th><th>Detail</th><th>IP</th></tr></thead>
+    <tbody>{% for e in events %}<tr><td>{{ e.at | datetime }}</td><td>{{ e.event.replace("_", " ") }}</td><td>{{ e.detail }}</td><td><code>{{ e.ip }}</code></td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">Nothing yet.</p>{% endif %}
+</section>
 {% endblock %}

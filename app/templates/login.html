@@ -2,14 +2,32 @@
 {% block title %}Log in to Hisaab{% endblock %}
 {% block content %}
 <section class="card narrow">
-  <h1>Log in</h1>
+  <h1>Log in or sign up</h1>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
-  <form method="post" action="/login" class="stack">
-    <input type="hidden" name="next" value="{{ next }}">
-    <label>Email <input type="email" name="email" value="{{ email }}" autocomplete="username" required></label>
-    <label>Password <input type="password" name="password" value="{{ password }}" autocomplete="current-password" required></label>
-    <button class="button primary">Log in</button>
+  {% if github %}
+  <p><a class="button primary block" href="/auth/github?next={{ next | default('/dashboard') | urlencode }}">Continue with GitHub</a></p>
+  {% endif %}
+  {% if email_login %}
+  <form method="post" action="/login/email" class="stack">
+    {{ csrf_field(request) }}
+    <label>Email <input type="email" name="email" value="{{ email if email != demo_email else '' }}" autocomplete="email" required placeholder="you@studio.in"></label>
+    <button class="button {{ 'primary' if not github }}">Email me a sign-in link</button>
+    <small class="muted">New here? The link creates your account. No password needed.</small>
   </form>
-  <p class="muted">Just looking? Use <code>{{ demo_email }}</code> with password <code>{{ demo_password }}</code>.</p>
+  {% endif %}
+  {% if not github and not email_login %}
+  <p class="muted">Sign-up is not switched on for this server yet. You can still try the demo below.</p>
+  {% endif %}
+  <details {{ "open" if password or not (github or email_login) }}>
+    <summary>Log in with a password (demo account)</summary>
+    <form method="post" action="/login" class="stack">
+      {{ csrf_field(request) }}
+      <input type="hidden" name="next" value="{{ next | default('/dashboard') }}">
+      <label>Email <input type="email" name="email" value="{{ email }}" autocomplete="username" required></label>
+      <label>Password <input type="password" name="password" value="{{ password }}" autocomplete="current-password" required></label>
+      <button class="button">Log in</button>
+    </form>
+    <p class="muted">Just looking? Use <code>{{ demo_email }}</code> with password <code>{{ demo_password }}</code>. The demo is shared with everyone.</p>
+  </details>
 </section>
 {% endblock %}

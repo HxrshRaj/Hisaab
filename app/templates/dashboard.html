@@ -16,6 +16,7 @@
   <div><dt>Outstanding</dt><dd>{{ summary.outstanding | inr }}</dd><dd class="muted">{{ summary.outstanding_count }} unpaid</dd></div>
   <div class="overdue"><dt>Overdue</dt><dd>{{ summary.overdue | inr }}</dd><dd class="muted">{{ summary.overdue_count }} past due</dd></div>
   <div class="collected"><dt>Collected this month</dt><dd>{{ summary.collected_this_month | inr }}</dd><dd class="muted">{{ summary.collected_count }} paid</dd></div>
+  <div class="collected"><dt>Paid in FY {{ summary.fy }}</dt><dd>{{ summary.paid_this_fy | inr }}</dd><dd class="muted">{{ summary.paid_this_fy_count }} paid</dd></div>
 </dl>
 
 {% if not has_invoices %}

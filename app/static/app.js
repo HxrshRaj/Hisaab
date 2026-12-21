@@ -59,13 +59,24 @@ if (editor) {
       row.querySelector("[data-amount]").textContent = valid ? formatInr(amount) : "–";
       subtotal += amount;
     }
+    // Same rule as the server: another state or abroad (96) means IGST, otherwise CGST + SGST.
+    const supplier = editor.dataset.supplierState || "";
+    const gstinState = (editor.elements.client_gstin.value.trim().slice(0, 2).match(/^\d\d$/) || [""])[0];
+    const place = editor.elements.place_of_supply.value || gstinState || editor.elements.client_state.value || supplier;
+    const inter = rate.value !== "0" && (place === "96" || (supplier && place && place !== supplier));
     const half = (subtotal * BigInt(rate.value) + 100n) / 200n;
-    const totals = { subtotal, cgst: half, sgst: half, total: subtotal + 2n * half };
+    const igst = (subtotal * BigInt(rate.value) + 50n) / 100n;
+    const totals = inter
+      ? { subtotal, cgst: 0n, sgst: 0n, igst, total: subtotal + igst }
+      : { subtotal, cgst: half, sgst: half, igst: 0n, total: subtotal + 2n * half };
     for (const [name, value] of Object.entries(totals)) {
       document.querySelector(`[data-total=${name}]`).textContent = formatInr(value);
     }
-    document.querySelectorAll("[data-gst]").forEach((row) => (row.hidden = rate.value === "0"));
+    document.querySelectorAll("[data-gst]").forEach((row) => {
+      row.hidden = rate.value === "0" || row.dataset.gst !== (inter ? "inter" : "intra");
+    });
     document.querySelectorAll("[data-half]").forEach((el) => (el.textContent = Number(rate.value) / 2 + "%"));
+    document.querySelectorAll("[data-full]").forEach((el) => (el.textContent = rate.value + "%"));
   };
 
   const addLine = () => {
@@ -94,6 +105,7 @@ if (editor) {
   });
 
   editor.addEventListener("input", recalculate);
+  editor.addEventListener("change", recalculate);
 
   // Choosing a different client swaps in that client's details.
   const clients = JSON.parse(document.getElementById("clients").textContent);
@@ -104,7 +116,7 @@ if (editor) {
     const chosen = find(nameField.value);
     if (chosen === current) return;
     if (chosen || current) {
-      for (const field of ["email", "gstin", "address"]) {
+      for (const field of ["email", "gstin", "address", "state"]) {
         editor.elements["client_" + field].value = chosen ? chosen[field] : "";
       }
     }

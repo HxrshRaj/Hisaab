@@ -1,10 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Page not found{% endblock %}
+{% block title %}{{ "Page not found" if code == 404 else "Something went wrong" }}{% endblock %}
 {% block content %}
 <section class="card narrow">
   {% if code == 404 %}
   <h1>Page not found</h1>
   <p>Check the link. If it's an invoice, ask the person who sent it for a new one.</p>
+  {% elif code == 429 %}
+  <h1>Slow down a little</h1>
+  <p>Too many attempts from your network. Wait a few minutes and try again.</p>
+  {% elif message %}
+  <h1>That didn't work</h1>
+  <p>{{ message }}</p>
   {% else %}
   <h1>That didn't work</h1>
   <p>Go back and try again. (Error {{ code }})</p>

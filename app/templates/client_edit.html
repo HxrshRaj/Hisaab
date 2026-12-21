@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ client.name if client else "New client" }} · Hisaab{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ client.name if client else "New client" }}</h1></div>
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<section class="card narrow">
+  <form method="post" class="stack">
+    {{ csrf_field(request) }}
+    <label>Name <input name="name" value="{{ fields.name }}" required maxlength="120"></label>
+    <label>Email <input name="email" type="email" value="{{ fields.email }}"><small>Invoices and reminders go here.</small></label>
+    <label>GSTIN <input name="gstin" value="{{ fields.gstin }}" maxlength="15" class="upper" placeholder="If the client is GST-registered"></label>
+    <label>State (used when there is no GSTIN)
+      <select name="state_code"><option value="">Same as mine / unknown</option>{% for code, name in places.items() %}<option value="{{ code }}" {{ "selected" if code == fields.state_code }}>{{ name }} ({{ code }})</option>{% endfor %}</select>
+    </label>
+    <label>Address <textarea name="address" rows="3">{{ fields.address }}</textarea></label>
+    <button class="button primary">Save client</button>
+  </form>
+  {% if client and not count %}
+  <form method="post" action="/clients/{{ client.id }}/delete" data-confirm="Remove {{ client.name }} from your address book?">{{ csrf_field(request) }}<button class="button danger">Remove client</button></form>
+  {% endif %}
+</section>
+{% endblock %}

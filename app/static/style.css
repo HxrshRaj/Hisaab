@@ -203,6 +203,8 @@ fieldset:disabled .l-tools { visibility: hidden; }
 
 @media (max-width: 640px) {
   main.wrap { padding-top: 20px; }
+  .topbar-row { flex-wrap: wrap; gap: 0 16px; padding: 6px 0; }
+  .topbar nav { flex-wrap: wrap; gap: 0 16px; font-size: 0.95rem; }
   .card, .sheet { padding: 18px; }
   input, select, textarea { font-size: 16px; }
   .grid { grid-template-columns: 1fr; }
@@ -256,3 +258,23 @@ fieldset:disabled .l-tools { visibility: hidden; }
   .pay, .inv-lines tr, .totals { break-inside: avoid; }
   .banner, .invoice::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Added with accounts, address book, recurring invoices and GST details. */
+h3 { font-size: 0.95rem; margin: 20px 0 8px; }
+.block { display: block; text-align: center; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+.check input { width: auto; margin-top: 4px; }
+ul.plain { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+ul.plain .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+form.row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+form.row input { flex: 1 1 200px; }
+ol.steps { display: grid; gap: 16px; padding-left: 1.4em; margin: 16px 0; }
+details { margin-top: 20px; }
+details summary { cursor: pointer; color: var(--muted); }
+details .stack { margin-top: 12px; }
+.in-words { margin-top: 8px; font-size: 0.9rem; color: var(--muted); text-align: right; }
+.doc-kind { margin-top: 6px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.8rem; color: var(--ledger); }
+.l-hsn { width: 8.5em; }
+tr.muted td { color: var(--muted); }
+.empty { text-align: center; color: var(--muted); }
+section.notice { display: grid; gap: 8px; }

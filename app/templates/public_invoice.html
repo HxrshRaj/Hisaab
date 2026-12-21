@@ -19,11 +19,13 @@
       <h1>{{ business.business_name }}</h1>
       {% if business.address %}<p class="lines-text">{{ business.address }}</p>{% endif %}
       {% if business.gstin %}<p>GSTIN {{ business.gstin }}</p>{% endif %}
+      {% if business.gstin and invoice.gst_rate %}<p class="doc-kind">Tax Invoice</p>{% endif %}
     </div>
     <dl class="facts">
       <div><dt>Invoice</dt><dd>{{ invoice.number }}</dd></div>
       <div><dt>Issued</dt><dd>{{ invoice.issue_date | date }}</dd></div>
       <div><dt>Due</dt><dd>{{ invoice.due_date | date }}</dd></div>
+      {% if invoice.place_of_supply %}<div><dt>Place of supply</dt><dd>{{ invoice.place_of_supply_name }} ({{ invoice.place_of_supply }})</dd></div>{% endif %}
     </dl>
   </header>
   <section class="bill-to">
@@ -33,21 +35,27 @@
     {% if invoice.client.gstin %}<p>GSTIN {{ invoice.client.gstin }}</p>{% endif %}
   </section>
   <table class="inv-lines">
-    <thead><tr><th>Description</th><th class="num">Quantity</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+    {% set has_hsn = invoice.items | selectattr("hsn_sac") | list %}
+    <thead><tr><th>Description</th>{% if has_hsn %}<th>HSN/SAC</th>{% endif %}<th class="num">Quantity</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
     <tbody>
       {% for item in invoice.items %}
-      <tr><td>{{ item.description }}</td><td class="num" data-label="Quantity">{{ item.quantity | qty }}</td><td class="num" data-label="Price">{{ item.unit_price_paise | inr }}</td><td class="num" data-label="Amount">{{ item.amount_paise | inr }}</td></tr>
+      <tr><td>{{ item.description }}</td>{% if has_hsn %}<td data-label="HSN/SAC">{{ item.hsn_sac }}</td>{% endif %}<td class="num" data-label="Quantity">{{ item.quantity | qty }}</td><td class="num" data-label="Price">{{ item.unit_price_paise | inr }}</td><td class="num" data-label="Amount">{{ item.amount_paise | inr }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
   <dl class="totals">
     {% if invoice.gst_rate %}
-    <div><dt>Subtotal</dt><dd>{{ totals.subtotal | inr }}</dd></div>
+    <div><dt>Taxable value</dt><dd>{{ totals.subtotal | inr }}</dd></div>
+    {% if invoice.tax.kind == "inter" %}
+    <div><dt>IGST {{ invoice.gst_rate }}%</dt><dd>{{ totals.igst | inr }}</dd></div>
+    {% else %}
     <div><dt>CGST {{ "%g" | format(invoice.gst_rate / 2) }}%</dt><dd>{{ totals.cgst | inr }}</dd></div>
-    <div><dt>SGST {{ "%g" | format(invoice.gst_rate / 2) }}%</dt><dd>{{ totals.sgst | inr }}</dd></div>
+    <div><dt>{{ invoice.tax.state_tax_label }} {{ "%g" | format(invoice.gst_rate / 2) }}%</dt><dd>{{ totals.sgst | inr }}</dd></div>
+    {% endif %}
     {% endif %}
     <div class="grand"><dt>Total</dt><dd>{{ totals.total | inr }}</dd></div>
   </dl>
+  <p class="in-words">{{ in_words(totals.total) }}</p>
   {% if invoice.notes %}<section class="notes"><h2>Notes</h2><p class="lines-text">{{ invoice.notes }}</p></section>{% endif %}
 
   {% if upi_link %}
@@ -59,16 +67,16 @@
       <p>UPI ID: <code>{{ business.upi_id }}</code></p>
       <a class="button primary" href="{{ upi_link }}">Pay {{ totals.total | inr }} via UPI</a>
       {% if invoice.status == "sent" %}
-      <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?"><button class="button">I've paid</button></form>
+      <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?">{{ csrf_field(request) }}<button class="button">I've paid</button></form>
       {% endif %}
     </div>
   </section>
   {% elif invoice.status == "sent" %}
   <section class="pay"><div>
     <p>Ask {{ business.business_name }} how they'd like to be paid.</p>
-    <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?"><button class="button">I've paid</button></form>
+    <form method="post" action="/i/{{ invoice.slug }}/paid" data-confirm="Tell {{ business.business_name }} you've paid {{ totals.total | inr }}?">{{ csrf_field(request) }}<button class="button">I've paid</button></form>
   </div></section>
   {% endif %}
 </article>
-<footer class="made"><button type="button" class="link" data-print>Print or save as PDF</button> <span>Made with <a href="/">Hisaab</a></span></footer>
+<footer class="made"><span class="made-actions"><a href="/i/{{ invoice.slug }}/pdf">Download PDF</a> · <button type="button" class="link" data-print>Print</button></span> <span>Made with <a href="/">Hisaab</a></span></footer>
 {% endblock %}
