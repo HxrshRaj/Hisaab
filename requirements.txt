@@ -8,5 +8,8 @@ python-multipart==0.0.34
 itsdangerous==2.2.0
 bcrypt==5.1.0
 qrcode==8.2
+alembic==1.18.4
+fpdf2==2.9.0
+httpx==0.29.0
 # FastMCP lives in the 1.x line of the official MCP SDK (2.x renamed it).
 mcp==1.30.0
