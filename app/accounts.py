@@ -47,6 +47,7 @@ def start_session(request: Request, db: Session, user: User, method: str) -> Non
     """Log the person in. The old session is dropped first, so a planted session id is useless."""
     request.session.clear()
     request.session["user_id"] = user.id
+    request.session["epoch"] = user.session_epoch
     audit.record(db, "login", user.id, request, method)
     db.commit()
 

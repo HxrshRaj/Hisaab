@@ -17,9 +17,10 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.types import ToolAnnotations
 from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from app import oauth, reminders, services
+from app import audit, oauth, reminders, services
 from app.clock import today, utcnow
 from app.config import PUBLIC_BASE_URL
 from app.db import SessionLocal
@@ -102,7 +103,14 @@ def tool(annotations: ToolAnnotations) -> Callable:
 
         @functools.wraps(fn)
         async def wrapper(*, ctx: Context, **kwargs):
-            user_id = ctx.request_context.request.scope["hisaab_user_id"]
+            scope = ctx.request_context.request.scope
+            user_id = scope["hisaab_user_id"]
+            # Enforced here, not in the tool list: a client can call a tool it was never shown.
+            if scope.get("hisaab_read_only") and not annotations.readOnlyHint:
+                raise HisaabError(
+                    "This connection is read-only. To make changes, disconnect it in Hisaab Settings and "
+                    "connect again with full access."
+                )
 
             def work():
                 with SessionLocal() as db:
@@ -476,7 +484,10 @@ def update_business_profile(
     db: Session,
     user: User,
     business_name: Annotated[Name | None, Field(description="Shown at the top of invoices")] = None,
-    upi_id: Annotated[Vpa | None, Field(description="Where clients pay, e.g. asha@okhdfcbank")] = None,
+    upi_id: Annotated[
+        Vpa | None,
+        Field(description="Where clients pay, e.g. asha@okhdfcbank. Can only be set once here"),
+    ] = None,
     gstin: Annotated[Gstin | None, Field(description="15-character GST number; also sets the state")] = None,
     state: Annotated[StateCode | None, Field(description="Where the business is, if it has no GSTIN")] = None,
     address: Annotated[Address | None, Field(description="Business address")] = None,
@@ -487,6 +498,15 @@ def update_business_profile(
     )
     if not update.model_dump(exclude_none=True):
         raise HisaabError("Nothing to change. Pass business_name, upi_id, gstin, state or address.")
+    if update.upi_id and user.upi_id and update.upi_id != user.upi_id:
+        # Text Claude reads (an email, a client's note) could trick it into swapping the UPI ID,
+        # and every client would then pay a stranger. So a person has to make this change.
+        audit.record(db, "upi_change_refused", user.id, None, "over MCP")
+        db.commit()
+        raise HisaabError(
+            "For safety, a UPI ID that is already set can only be changed by the user, signed in at "
+            f"{PUBLIC_BASE_URL}/settings. Nothing was changed."
+        )
     services.update_profile(db, user, "claude", update)
     return {
         "business_name": user.business_name,
@@ -520,9 +540,7 @@ class McpEndpoint:
             return
         path = scope["path"]
         token = path[len("/mcp") :].strip("/") if path.startswith("/mcp") else ""
-        client = scope.get("client")
-        ip = client[0] if client else ""
-        wait = limiter.check("mcp", ip)
+        wait = limiter.check("mcp", audit.client_ip(Request(scope)))
         if wait is not None:
             response = JSONResponse(
                 {"error": "Too many requests. Slow down."}, 429, headers={"Retry-After": str(wait)}
@@ -530,13 +548,14 @@ class McpEndpoint:
             await response(scope, receive, send)
             return
         if token:
-            user_id = await anyio.to_thread.run_sync(user_id_for_token, token)
+            user_id, read_only = await anyio.to_thread.run_sync(user_id_for_token, token), False
             unauthorized = JSONResponse(
                 {"error": "Unknown or revoked connector link. Copy a current one from Hisaab Settings."}, 401
             )
         else:
             bearer = _bearer(scope)
-            user_id = await anyio.to_thread.run_sync(user_id_for_bearer, bearer) if bearer else None
+            grant = await anyio.to_thread.run_sync(grant_for_bearer, bearer) if bearer else None
+            user_id, read_only = grant or (None, False)
             error = "invalid_token" if bearer else None
             unauthorized = JSONResponse(
                 {"error": "Sign in to Hisaab to use this connector."},
@@ -550,7 +569,7 @@ class McpEndpoint:
             response = JSONResponse({"error": "Use POST."}, 405, headers={"Allow": "POST"})
         else:
             response = self.manager.handle_request
-            scope = {**scope, "hisaab_user_id": user_id}
+            scope = {**scope, "hisaab_user_id": user_id, "hisaab_read_only": read_only}
         await response(scope, receive, send)
 
 
@@ -568,9 +587,9 @@ def user_id_for_token(token: str) -> int | None:
         return services.user_id_for_connector_token(db, token)
 
 
-def user_id_for_bearer(token: str) -> int | None:
+def grant_for_bearer(token: str) -> tuple[int, bool] | None:
     with SessionLocal() as db:
-        return oauth.user_for_bearer(db, token)
+        return oauth.grant_for_bearer(db, token)
 
 
 endpoint = McpEndpoint()

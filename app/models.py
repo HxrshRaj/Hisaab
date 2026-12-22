@@ -71,6 +71,8 @@ class User(Base):
     github_id: Mapped[str | None] = mapped_column(String(40), default=None)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     reminders_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Raised by "Sign out everywhere"; browser sessions carrying an older value stop working.
+    session_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

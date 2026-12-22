@@ -1,6 +1,7 @@
 """Settings, read once from environment variables."""
 
 import os
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 IS_RENDER = bool(os.getenv("RENDER"))
 
@@ -17,9 +18,33 @@ def normalise_database_url(url: str) -> str:
     return url
 
 
-DATABASE_URL = normalise_database_url(os.getenv("DATABASE_URL", "").strip() or "sqlite:///./hisaab.db")
+def require_tls(url: str) -> str:
+    """Refuse a plaintext database connection.
+
+    The driver's default (sslmode=prefer) quietly falls back to no encryption if something on the
+    network strips TLS. An explicit sslmode stays, unless it is one that allows that fallback.
+    """
+    if not url.startswith("postgresql"):
+        return url
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query))
+    if query.get("sslmode", "prefer") in ("disable", "allow", "prefer"):
+        query["sslmode"] = "require"
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
 
 IS_PRODUCTION = IS_RENDER or PUBLIC_BASE_URL.startswith("https://")
+
+
+def _database_url(name: str, default: str = "") -> str:
+    url = normalise_database_url(os.getenv(name, "").strip() or default)
+    return require_tls(url) if IS_PRODUCTION else url
+
+
+DATABASE_URL = _database_url("DATABASE_URL", "sqlite:///./hisaab.db")
+# Optional: a role that owns the tables, used only to migrate at start-up. DATABASE_URL can then be a
+# role that reads and writes rows but cannot alter or drop tables (docs/security/least-privilege.sql).
+MIGRATION_DATABASE_URL = _database_url("MIGRATION_DATABASE_URL")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 if not SECRET_KEY:

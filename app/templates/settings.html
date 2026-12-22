@@ -36,7 +36,7 @@
     {% if apps %}
     <ul class="plain">
       {% for app in apps %}
-      <li class="row"><span>{{ app.client }} <small class="muted">since {{ app.since | datetime }}{% if app.last_used %}, last used {{ app.last_used | datetime }}{% endif %}</small></span>
+      <li class="row"><span>{{ app.client }}{% if app.read_only %} <strong>(read-only)</strong>{% endif %} <small class="muted">since {{ app.since | datetime }}{% if app.last_used %}, last used {{ app.last_used | datetime }}{% endif %}</small></span>
         <form method="post" action="/settings/apps/{{ app.grant_id }}/revoke" data-confirm="Disconnect {{ app.client }}?">{{ csrf_field(request) }}<button class="button danger">Disconnect</button></form></li>
       {% endfor %}
     </ul>
@@ -63,6 +63,7 @@
 
 <section class="card">
   <h2>Security log</h2>
+  <form method="post" action="/settings/sign-out-everywhere" data-confirm="Sign out on every device, including this one?">{{ csrf_field(request) }}<button class="button">Sign out everywhere</button> <small class="muted">Ends every browser session, for a lost laptop or a sign-in you don't recognise. Connected apps are managed above.</small></form>
   {% if events %}
   <table class="list">
     <thead><tr><th>When</th><th>Event</th><th>Detail</th><th>IP</th></tr></thead>

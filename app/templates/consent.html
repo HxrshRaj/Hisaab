@@ -5,11 +5,13 @@
   <h1>Allow {{ client_name }} to use Hisaab?</h1>
   <p>Signed in as <strong>{{ user.email }}</strong> ({{ user.business_name or "no business name yet" }}).</p>
   <p>{{ client_name }} will be able to <strong>create, read, edit, cancel and mark paid</strong> your invoices, manage your clients and business profile, and email payment reminders.</p>
+  <p>If you only want answers such as &ldquo;who owes me money?&rdquo;, choose <strong>Allow read-only</strong>: {{ client_name }} can then look but not change anything or email anyone.</p>
   <p class="muted">After you allow it, you go back to <code>{{ redirect_host }}</code>. You can disconnect it any time in Settings.</p>
   <form method="post" action="/oauth/consent" class="actions">
     {{ csrf_field(request) }}
     <input type="hidden" name="request" value="{{ request_value }}">
     <button class="button primary" name="decision" value="allow">Allow</button>
+    <button class="button" name="decision" value="read">Allow read-only</button>
     <button class="button" name="decision" value="deny">Cancel</button>
   </form>
 </section>

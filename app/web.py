@@ -171,6 +171,7 @@ def login(
         return render(request, "login.html", context, 401)
     request.session.clear()
     request.session["user_id"] = user.id
+    request.session["epoch"] = user.session_epoch
     audit.record(db, "login", user.id, request, "password")
     db.commit()
     return go(safe_next(next))
@@ -488,6 +489,18 @@ def save_settings(
         db.commit()
     flash(request, "Business profile saved.")
     return go("/settings")
+
+
+@router.post("/settings/sign-out-everywhere")
+def sign_out_everywhere(request: Request, db: Db, user: CurrentUser):
+    if user.email == DEMO_EMAIL:
+        flash(request, "The demo account is shared, so it can't sign everyone out.", "error")
+        return go("/settings")
+    user.session_epoch += 1
+    audit.record(db, "signed_out_everywhere", user.id, request)
+    db.commit()
+    request.session.clear()
+    return go("/login")
 
 
 @router.post("/settings/regenerate-token")
@@ -846,14 +859,15 @@ def consent_decision(
     except oauth.ConsentError as error:
         return render(request, "error.html", {"code": 400, "message": str(error)}, 400)
     data = context["data"]
-    if decision != "allow":
+    if decision not in ("allow", "read"):
         audit.record(db, "oauth_denied", user.id, request, context["client_name"])
         db.commit()
         return go(oauth.deny_url(data))
-    target = oauth.approve(db, data, user.id)
-    audit.record(
-        db, "oauth_granted", user.id, request, f"{context['client_name']} via {context['redirect_host']}"
-    )
+    read_only = decision == "read"
+    target = oauth.approve(db, data, user.id, read_only)
+    access = "read-only" if read_only else "full access"
+    detail = f"{context['client_name']} via {context['redirect_host']}, {access}"
+    audit.record(db, "oauth_granted", user.id, request, detail)
     db.commit()
     return go(target)
 
@@ -869,8 +883,11 @@ def connect_page(request: Request, user: MaybeUser):
 # --- Public invoice ----------------------------------------------------------
 
 
-def public_invoice(slug: str, db: Db, user: MaybeUser) -> Invoice:
+def public_invoice(request: Request, slug: str, db: Db, user: MaybeUser) -> Invoice:
     """Drafts are visible only to their owner."""
+    wait = limiter.check("public", audit.client_ip(request))
+    if wait is not None:
+        raise HTTPException(429, headers={"Retry-After": str(wait)})
     invoice = services.invoice_by_slug(db, slug)
     if invoice is None or (invoice.status == "draft" and (user is None or user.id != invoice.user_id)):
         raise HTTPException(404)

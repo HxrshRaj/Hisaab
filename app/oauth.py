@@ -42,6 +42,7 @@ from app.models import OAuthToken as TokenRow
 from app.services import hash_secret
 
 SCOPE = "invoices"
+READ_SCOPE = "invoices:read"  # what the person can choose to grant instead, on the consent page
 RESOURCE = f"{PUBLIC_BASE_URL}/mcp"
 RESOURCE_METADATA_URL = f"{PUBLIC_BASE_URL}/.well-known/oauth-protected-resource/mcp"
 ACCESS_TTL = timedelta(hours=1)
@@ -241,16 +242,18 @@ def access_token_info(db: Session, token: str) -> AccessToken | None:
     )
 
 
-def user_for_bearer(db: Session, token: str) -> int | None:
-    """The user behind a valid access token issued for this MCP server, or None."""
+def grant_for_bearer(db: Session, token: str) -> tuple[int, bool] | None:
+    """(user id, read-only) for a valid access token issued for this MCP server, or None."""
     info = access_token_info(db, token)
     if info is None:
         return None
     if info.resource and info.resource.rstrip("/") != RESOURCE:
         return None  # issued for a different resource (RFC 8707)
-    if SCOPE not in info.scopes:
-        return None
-    return int(info.subject)
+    if SCOPE in info.scopes:
+        return int(info.subject), False
+    if READ_SCOPE in info.scopes:
+        return int(info.subject), True
+    return None
 
 
 # --- Consent ---------------------------------------------------------------------
@@ -276,7 +279,7 @@ def client_name(db: Session, client_id: str) -> str:
     return (row.client_name if row else "") or "An MCP client"
 
 
-def approve(db: Session, request: dict, user_id: int) -> str:
+def approve(db: Session, request: dict, user_id: int, read_only: bool = False) -> str:
     """Store a single-use code and return where to send the browser."""
     code = secrets.token_urlsafe(32)
     db.add(
@@ -287,7 +290,7 @@ def approve(db: Session, request: dict, user_id: int) -> str:
             redirect_uri=request["redirect_uri"],
             redirect_uri_provided_explicitly=request["explicit"],
             code_challenge=request["code_challenge"],
-            scopes=" ".join(request["scopes"]),
+            scopes=READ_SCOPE if read_only else " ".join(request["scopes"]),
             resource=request.get("resource"),
             expires_at=utcnow() + CODE_TTL,
         )
@@ -327,6 +330,7 @@ def connected_apps(db: Session, user_id: int) -> list[dict]:
             {
                 "grant_id": row.grant_id,
                 "client": client_name(db, row.client_id),
+                "read_only": SCOPE not in row.scopes.split(),
                 "since": row.created_at,
                 "last_used": last,
             }

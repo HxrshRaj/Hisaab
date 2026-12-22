@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import mail, services
 from app.clock import format_date, today, utcnow
-from app.config import PUBLIC_BASE_URL
+from app.config import DEMO_EMAIL, PUBLIC_BASE_URL
 from app.models import Client, Invoice, Reminder, User
 from app.money import format_inr
 from app.validation import HisaabError
@@ -24,6 +24,8 @@ from app.validation import HisaabError
 logger = logging.getLogger("hisaab.reminders")
 
 # kind -> days relative to the due date when it is sent (negative: before)
+MAX_PER_USER_PER_DAY = 25  # Brevo's free plan allows 300 a day for the whole server
+
 SCHEDULE = {"due_soon": -2, "overdue_1": 1, "overdue_7": 7}
 
 
@@ -59,9 +61,20 @@ def _message(invoice: Invoice, business: User, on: date) -> tuple[str, str, str]
     return subject, text, html
 
 
+def over_daily_cap(db: Session, user_id: int) -> bool:
+    """Anyone can sign up and type any address as a client's, so one account must not be able to
+    send bulk mail in Hisaab's name or use up everyone's email allowance."""
+    sent = db.scalar(
+        select(func.count(Reminder.id))
+        .join(Invoice, Invoice.id == Reminder.invoice_id)
+        .where(Invoice.user_id == user_id, Reminder.sent_at > utcnow() - timedelta(days=1))
+    )
+    return (sent or 0) >= MAX_PER_USER_PER_DAY
+
+
 def _send(db: Session, invoice: Invoice, kind: str, on: date) -> bool:
     business = invoice.user
-    if not invoice.client.email:
+    if not invoice.client.email or over_daily_cap(db, business.id):
         return False
     try:
         with db.begin_nested():
@@ -116,6 +129,10 @@ def send_now(db: Session, invoice: Invoice) -> None:
     )
     if recent:
         raise HisaabError("A reminder for this invoice already went out today.")
+    if invoice.user.email == DEMO_EMAIL:
+        raise HisaabError("The demo account is shared, so it can't send email.")
+    if over_daily_cap(db, invoice.user_id):
+        raise HisaabError(f"You've reached today's limit of {MAX_PER_USER_PER_DAY} reminder emails.")
     count = db.scalar(select(func.count(Reminder.id)).where(Reminder.invoice_id == invoice.id)) or 0
     if not _send(db, invoice, f"manual-{count + 1}", today()):
         raise HisaabError("The reminder could not be sent. Try again later.")

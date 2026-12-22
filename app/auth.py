@@ -81,7 +81,12 @@ async def verify_csrf(request: Request) -> None:
 
 def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
     user_id = request.session.get("user_id")
-    return db.get(User, user_id) if user_id else None
+    user = db.get(User, user_id) if user_id else None
+    # The cookie is signed but lives in the browser, so clearing it does not cancel a stolen copy.
+    # "Sign out everywhere" raises the user's epoch, which does. Older cookies have no epoch: 0.
+    if user is None or request.session.get("epoch", 0) != user.session_epoch:
+        return None
+    return user
 
 
 def current_user(request: Request, user: User | None = Depends(optional_user)) -> User:

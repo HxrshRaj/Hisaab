@@ -243,6 +243,8 @@ def test_get_summary(client, db, alice):
 
 
 def test_update_business_profile(client, db, alice):
+    alice.upi_id = ""  # Claude may set the first UPI ID, never replace one (see test_security_design.py)
+    db.commit()
     error, result = call(
         client, alice, "update_business_profile", upi_id="alice@ybl", gstin="27aapfu0939f1zv", address="Pune"
     )

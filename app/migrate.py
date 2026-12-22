@@ -12,8 +12,10 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import inspect
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import Engine
+
+from app import config as config_module
 
 logger = logging.getLogger("hisaab.migrate")
 logging.getLogger("alembic").setLevel(logging.WARNING)
@@ -34,6 +36,17 @@ def head_revision() -> str:
 def current_revision(engine: Engine) -> str | None:
     with engine.connect() as connection:
         return MigrationContext.configure(connection).get_current_revision()
+
+
+def upgrade_on_start(engine: Engine) -> None:
+    """Migrate with the owner role when one is configured, so the app's own role needs no DDL rights."""
+    if not config_module.MIGRATION_DATABASE_URL:
+        return upgrade(engine)
+    owner = create_engine(config_module.MIGRATION_DATABASE_URL, hide_parameters=True)
+    try:
+        upgrade(owner)
+    finally:
+        owner.dispose()
 
 
 def upgrade(engine: Engine) -> None:

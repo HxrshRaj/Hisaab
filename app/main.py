@@ -19,25 +19,31 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
 
-from app import accounts, logs, mcp_server, migrate, oauth, reminders, web
+from app import accounts, audit, logs, mcp_server, migrate, oauth, reminders, web
 from app.auth import CsrfFailed, LoginRequired
 from app.config import CRON_SECRET, IS_PRODUCTION, LOG_FORMAT, MIGRATE_ON_START, SECRET_KEY, SEED_DEMO
 from app.db import Base, SessionLocal, engine
+from app.ratelimit import limiter
 from app.seed import seed_demo
 
 logs.configure(LOG_FORMAT)
 access_log = logging.getLogger("hisaab.access")
 
 
+def hide_secrets(text: str) -> str:
+    """Remove what would let a log reader act as someone else: connector tokens and invoice links in
+    the path, and everything in the query string (sign-in tokens, OAuth codes)."""
+    text = re.sub(r"/mcp/[^\s?\"]+", "/mcp/[hidden]", text)
+    text = re.sub(r"/i/[^\s?/\"]+", "/i/[hidden]", text)
+    return re.sub(r"\?[^\s\"]+", "?[hidden]", text)
+
+
 class HideTokens(logging.Filter):
-    """The connector token is part of the MCP URL, so keep it out of the access log."""
+    """uvicorn logs the full URL, so clean it first."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
-            record.args = tuple(
-                re.sub(r"/mcp/[^\s?\"]+", "/mcp/[hidden]", arg) if isinstance(arg, str) else arg
-                for arg in record.args
-            )
+            record.args = tuple(hide_secrets(arg) if isinstance(arg, str) else arg for arg in record.args)
         return True
 
 
@@ -47,7 +53,7 @@ logging.getLogger("uvicorn.access").addFilter(HideTokens())
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if MIGRATE_ON_START:
-        migrate.upgrade(engine)
+        migrate.upgrade_on_start(engine)
     else:
         Base.metadata.create_all(engine)
     if SEED_DEMO:
@@ -75,6 +81,7 @@ if IS_PRODUCTION:
     SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
 # Called by machines (MCP and OAuth clients, the scheduler), not by forms, so no Origin check.
+OAUTH_PATHS = ("/register", "/authorize", "/token", "/revoke")
 NO_ORIGIN_CHECK = ("/mcp", "/token", "/register", "/revoke", "/authorize", "/tasks/")
 
 
@@ -88,11 +95,15 @@ async def protect(request: Request, call_next):
         origin = request.headers.get("origin")
         if origin and urlsplit(origin).netloc != request.headers.get("host"):
             return PlainTextResponse("Cross-site request refused", 403)
-    response = await call_next(request)
+    wait = limiter.check("oauth", audit.client_ip(request)) if request.url.path in OAUTH_PATHS else None
+    if wait is not None:
+        response = JSONResponse({"error": "temporarily_unavailable"}, 429, headers={"Retry-After": str(wait)})
+    else:
+        response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     response.headers["X-Request-ID"] = request_id
-    path = re.sub(r"/mcp/[^/?]+", "/mcp/[hidden]", request.url.path)
+    path = hide_secrets(request.url.path)
     access_log.info(
         "%s %s %s",
         request.method,
