@@ -124,6 +124,17 @@ migrations/        Alembic: 0001 is the original schema, 0002 adds everything ab
 - **The server is the source of truth for money.** Amounts are integer paise, never floats. Totals are computed from line items and never stored. The browser preview does the same maths in BigInt paise.
 - **Secrets at rest are hashes.** Connector links, OAuth codes and tokens, and sign-in links are stored only as SHA-256 hashes. The exception is OAuth client secrets, which the MCP SDK compares in plain text. Public invoices use unguessable 22-character slugs and are `noindex`.
 
+## Local stack and security testing
+
+```
+docker compose up --build   # app + PostgreSQL 17 on http://localhost:8000
+```
+
+The repository includes a full security assessment of the app (OWASP Top 10 / WSTG) in
+[docs/pentest-report.md](docs/pentest-report.md): scope, methodology, findings with CVSS,
+fixes and retests. A GitHub Actions workflow ([.github/workflows/zap.yml](.github/workflows/zap.yml))
+runs the OWASP ZAP baseline scan against the booted app on every push.
+
 ## Tests
 
 ```
@@ -132,7 +143,7 @@ TEST_DATABASE_URL=postgresql://... pytest -q # against Postgres
 ruff check . && ruff format --check .
 ```
 
-**236 tests.** They cover:
+**244 tests.** They cover:
 - **GST:** checksums, place of supply in every case (same state, union territory, other state, export), rounding and the FY rollover.
 - **Money:** amount in words up to crores.
 - **Accounts:** email-link and GitHub sign-in (GitHub is mocked), the CSRF token, rate limits and the audit log.

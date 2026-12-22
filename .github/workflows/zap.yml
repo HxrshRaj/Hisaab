@@ -1,0 +1,48 @@
+name: ZAP baseline
+
+# Boots Hisaab in CI and runs the OWASP ZAP baseline scan (passive checks plus a short
+# spider) against it. Warnings are reported but do not fail the build (-I); a genuine
+# ZAP FAIL does fail it. The HTML/JSON report is uploaded as a build artifact.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  zap-baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Boot Hisaab
+        env:
+          DATABASE_URL: sqlite:///./zap.db
+          SECRET_KEY: ci-only-secret
+          PUBLIC_BASE_URL: http://localhost:8000
+        run: |
+          uvicorn app.main:app --host 0.0.0.0 --port 8000 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:8000/readyz && break; sleep 1; done
+          curl -fs http://localhost:8000/readyz
+      - name: ZAP baseline scan
+        run: |
+          docker run --network host -v "$PWD":/zap/wrk:rw -t ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8000 \
+            -r zap-report.html -J zap-report.json -w zap-report.md -I -m 3
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: |
+            zap-report.html
+            zap-report.json
+            zap-report.md
+      - name: Server log
+        if: always()
+        run: cat server.log

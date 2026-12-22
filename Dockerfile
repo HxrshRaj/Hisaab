@@ -13,4 +13,7 @@ RUN useradd --create-home hisaab && chown hisaab /srv
 USER hisaab
 
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips '*'"]
+# No --forwarded-allow-ips '*': trusting X-Forwarded-For from any client let callers forge
+# their IP and bypass the rate limiter. The app derives the client IP itself from
+# TRUSTED_PROXY_HOPS (see app/config.py and app/audit.py).
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

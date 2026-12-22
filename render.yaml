@@ -8,7 +8,10 @@ services:
     buildCommand: pip install -r requirements.txt
     # On start-up Alembic brings the schema up to date (a database from before migrations is
     # stamped as the baseline first), then the demo account is seeded.
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    # No --forwarded-allow-ips "*": the app derives the client IP from TRUSTED_PROXY_HOPS
+    # instead (defaults to 1 on Render), so clients cannot forge X-Forwarded-For to bypass
+    # the rate limiter.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
@@ -31,3 +34,5 @@ services:
         sync: false
       - key: CRON_SECRET # shared with the GitHub Actions daily job
         sync: false
+      - key: TRUSTED_PROXY_HOPS # reverse proxies in front of the app (Render adds one)
+        value: "1"
