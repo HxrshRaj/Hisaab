@@ -30,6 +30,11 @@ becomes a hashed "Original link" in Settings, so MCP URLs already pasted into Cl
 working. It never drops a column. `alembic downgrade 0001` reverses it, but loses everything
 created after the upgrade (OAuth grants, reminders, recurring schedules, GST fields).
 
+Migration `0003` adds one column, `users.session_epoch` ("Sign out everywhere").
+
+If `MIGRATION_DATABASE_URL` is set, migrations use it and the app itself runs as the restricted
+role in `DATABASE_URL`. Setup steps: [design review, R8](security/design-review.md#finishing-r8-on-the-live-database).
+
 **Before deploying a release with a new migration, take a backup** (next section).
 
 ## Backups
@@ -88,8 +93,8 @@ homepage `https://hisaab-88sd.onrender.com`, callback
 
 Each request writes one JSON line to stdout (Render → **Logs**): `method`, `path`, `status`,
 `ms` and a `request_id`. The same ID is returned to the browser as `X-Request-ID`, so a user's
-error report can be matched to the log line. MCP link secrets in paths are replaced with
-`[hidden]`, and SQL errors don't include bound parameters.
+error report can be matched to the log line. Secrets in URLs (MCP links, invoice
+links, every query string) are replaced with `[hidden]`, and SQL errors don't include bound parameters.
 
 Security events (sign-ins, failed password logins, new MCP links, revoked links, OAuth
 approvals and disconnections) go to the `audit_events` table. Each user sees their last 15 in
@@ -105,10 +110,11 @@ free instance; with several instances they would need a shared store such as Red
 | Password login | 10 per 5 minutes per IP |
 | Sign-in link requests | 5 per 15 minutes per IP and per email address |
 | New accounts | 5 per hour per IP |
-| MCP calls | 120 per minute per user |
+| MCP calls | 120 per minute per IP |
 | OAuth endpoints | 30 per minute per IP |
 | Public invoice pages | 60 per minute per IP |
 | PDF downloads | 20 per minute per IP |
+| Reminder emails | 25 per day per account (counted in the database, so it survives a restart) |
 
 Over the limit, the response is `429` with a `Retry-After` header.
 
@@ -118,6 +124,7 @@ Over the limit, the response is `429` with a `Retry-After` header.
   revokes all of them).
 - **An OAuth grant:** Settings → Connected apps → **Disconnect** revokes its access and refresh
   tokens. A refresh token that is used twice revokes its whole grant automatically.
+- **A browser session:** the user presses Settings → **Sign out everywhere**.
 - **`SECRET_KEY`:** change it in Render. Every session cookie and pending OAuth consent becomes
   invalid, so everyone has to sign in again. Stored data is unaffected.
 - **`GITHUB_CLIENT_SECRET` / `BREVO_API_KEY`:** rotate it at GitHub or Brevo, then update Render.

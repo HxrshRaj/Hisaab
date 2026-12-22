@@ -44,7 +44,7 @@ The free server sleeps after 15 idle minutes, and the first request after that t
 **Accounts**
 - Sign up or log in with a one-time email link (15 minutes, single use) or **Continue with GitHub**. The demo account also keeps a password login.
 - Every query is scoped to the signed-in user. The tests check that one user can never read or change another's invoices, clients, schedules, links or OAuth grants.
-- MCP access comes either from **OAuth grants** (one per connected app, each revocable in Settings) or from **secret links**. Links are labelled, stored only as SHA-256 hashes, shown in full once, and can be revoked one at a time or regenerated all at once.
+- MCP access comes either from **OAuth grants** (one per connected app, full or read-only, each revocable in Settings) or from **secret links**. Links are labelled, stored only as SHA-256 hashes, shown in full once, and can be revoked one at a time or regenerated all at once.
 
 **MCP server**
 - Remote MCP over Streamable HTTP at `/mcp`, following the [2025-06-18 authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization):
@@ -84,7 +84,7 @@ The free server sleeps after 15 idle minutes, and the first request after that t
 | `get_summary` | read-only | Outstanding, overdue, collected this month and this financial year, top clients. |
 | `list_clients`, `save_client` | read-only / idempotent | The address book. |
 | `create_recurring_invoice` | — | A schedule that issues the invoice every week, month, quarter or year. |
-| `update_business_profile` | idempotent | Business name, UPI ID, GSTIN, state, address. |
+| `update_business_profile` | idempotent | Business name, GSTIN, state, address, and the UPI ID if none is set. Replacing a UPI ID needs the user, signed in. |
 
 Every tool call writes an activity-log row with `actor=claude`.
 
@@ -117,7 +117,7 @@ app/
   mail.py          Brevo client (swapped for an outbox in tests)
   migrate.py       Runs Alembic on start, stamping pre-migration databases
   audit.py, ratelimit.py, logs.py, auth.py, validation.py, upi.py, models.py, db.py, seed.py
-migrations/        Alembic: 0001 is the original schema, 0002 adds everything above
+migrations/        Alembic: 0001 is the original schema, 0002 adds everything above, 0003 "sign out everywhere"
 ```
 
 - **One process** serves the website, the OAuth server and the MCP server. MCP is stateless (JSON responses, no in-memory sessions), so Claude's next call still works after the free instance sleeps and restarts.
@@ -135,6 +135,10 @@ The repository includes a full security assessment of the app (OWASP Top 10 / WS
 fixes and retests. A GitHub Actions workflow ([.github/workflows/zap.yml](.github/workflows/zap.yml))
 runs the OWASP ZAP baseline scan against the booted app on every push.
 
+The [threat model](docs/security/threat-model.md) (data flow diagram, STRIDE per component) is written for readers who don't
+code. The [design review](docs/security/design-review.md) covers authentication, least privilege, encryption and secrets,
+with a prioritised fix list and the test that proves each fix.
+
 ## Tests
 
 ```
@@ -143,7 +147,7 @@ TEST_DATABASE_URL=postgresql://... pytest -q # against Postgres
 ruff check . && ruff format --check .
 ```
 
-**244 tests.** They cover:
+**278 tests** (10 of them need Postgres). They cover:
 - **GST:** checksums, place of supply in every case (same state, union territory, other state, export), rounding and the FY rollover.
 - **Money:** amount in words up to crores.
 - **Accounts:** email-link and GitHub sign-in (GitHub is mocked), the CSRF token, rate limits and the audit log.
@@ -152,6 +156,7 @@ ruff check . && ruff format --check .
 - **MCP:** every tool over real HTTP JSON-RPC, idempotent create, tool annotations, revoked links.
 - **Features:** recurring invoices (each period issued once, catch-up), reminders (schedule, once per kind, opt-out) and PDFs (they open and include ₹ and IGST).
 - **Migrations:** a pre-migration database upgrades with its tokens and invoices still working; the models match the migrations; a downgrade and re-upgrade round trip works.
+- **Security design:** every fix in the [design review](docs/security/design-review.md), and what the restricted database role can and can't do.
 - The no-AI scan.
 
 CI (`.github/workflows/ci.yml`) runs ruff and the suite on SQLite and on PostgreSQL 17. A second job then boots the app and runs both smoke scripts against it.
