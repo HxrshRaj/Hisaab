@@ -1,0 +1,33 @@
+# Local stack for development and security testing: the app plus Postgres 17.
+#   docker compose up --build
+# Then open http://localhost:8000 (demo login: demo@hisaab.app / hisaab-demo-2026).
+# Everything here is local-only test configuration; never reuse these values in production.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: hisaab
+      POSTGRES_PASSWORD: hisaab-local-only
+      POSTGRES_DB: hisaab
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hisaab"]
+      interval: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://hisaab:hisaab-local-only@db:5432/hisaab
+      PUBLIC_BASE_URL: http://localhost:8000
+      SECRET_KEY: local-compose-only-not-a-secret
+      CRON_SECRET: local-compose-cron
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  pgdata:

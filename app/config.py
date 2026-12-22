@@ -51,4 +51,13 @@ EMAIL_ENABLED = bool(BREVO_API_KEY and MAIL_FROM)
 # The daily job (recurring invoices, reminders) is called by a scheduler with this secret.
 CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
 
+# Number of trusted reverse proxies in front of the app. The real client IP is the entry
+# this many hops from the RIGHT of X-Forwarded-For (the one our own proxy appended);
+# entries further left are supplied by the client and must never be trusted for rate
+# limiting or the audit log. 0 means no proxy, so the direct peer (request.client.host) is
+# used and X-Forwarded-For is ignored. Render puts exactly one proxy in front, so default
+# to 1 there. Set this only to the real number of trusted proxies: claiming a proxy that
+# is not there lets clients spoof their IP again.
+TRUSTED_PROXY_HOPS = max(0, int(os.getenv("TRUSTED_PROXY_HOPS", "1" if IS_RENDER else "0")))
+
 LOG_FORMAT = os.getenv("LOG_FORMAT", "json" if IS_PRODUCTION else "text")
