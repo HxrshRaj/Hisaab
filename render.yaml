@@ -17,6 +17,8 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false # paste the Neon connection string when Render asks
+      - key: MIGRATION_DATABASE_URL
+        sync: false # optional: the owner role, so DATABASE_URL can be a restricted one (docs/security)
       - key: SECRET_KEY
         generateValue: true
       - key: DEMO_PASSWORD
