@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - name: e2e
-            api: http://10.0.2.2:8000 # the runner, as seen from its emulator
+            api: http://localhost:8000 # reaches the runner through adb reverse
             abis: x86_64
           - name: release
             api: https://hisaab-88sd.onrender.com
@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      PUBLIC_BASE_URL: http://10.0.2.2:8000
+      PUBLIC_BASE_URL: http://localhost:8000
       DATABASE_URL: sqlite:///./e2e.db
       SECRET_KEY: ci-only-secret
       MAESTRO_CLI_NO_ANALYTICS: "1"

@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT="$PWD"; OUT="$ROOT/e2e-results"; mkdir -p "$OUT"
 FLOWS="$(cd "$(dirname "$0")" && pwd)"
 
+# The app and the browser both reach the local server as localhost, as sign-in needs.
+adb reverse tcp:8000 tcp:8000
+
 # Skip Chrome's first-run screens, so sign-in opens straight on Hisaab's page.
 adb shell am set-debug-app --persistent com.android.chrome
 adb shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
