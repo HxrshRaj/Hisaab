@@ -1,0 +1,13 @@
+appId: com.hxrshraj.hisaab
+name: Reopen signed in, in dark mode
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Outstanding.*
+    timeout: 60000
+- takeScreenshot: dark-dashboard
+- tapOn: Invoices.*
+- extendedWaitUntil:
+    visible: Maestro Test Client.*
+    timeout: 30000
+- takeScreenshot: dark-invoices

@@ -23,6 +23,9 @@ env:
 - tapOn: Password
 - inputText: hisaab-demo-2026
 - pressKey: Enter
+- tapOn:
+    text: Never|No thanks|Not now # Chrome may offer to save the password
+    optional: true
 - extendedWaitUntil:
     visible: Allow
     timeout: 30000
@@ -62,9 +65,34 @@ env:
     visible: Mark as sent
     timeout: 30000
 - tapOn: Mark as sent
-- tapOn: MARK AS SENT|Mark as sent
+- assertVisible: Mark as sent[?]
+- tapOn: Mark as sent
 - extendedWaitUntil:
     visible: Mark as paid
     timeout: 30000
 - takeScreenshot: detail
 - tapOn: Mark as paid
+- tapOn: Not yet
+- assertVisible: Mark as paid
+- tapOn: Mark as paid
+- assertVisible: Mark as paid[?]
+- tapOn: Mark as paid
+- extendedWaitUntil:
+    visible: Paid
+    timeout: 30000
+- takeScreenshot: paid
+
+# The list finds it by name and by status
+- back
+- tapOn: Invoices.*
+- takeScreenshot: invoices
+- tapOn: Search by client or invoice number
+- inputText: ${CLIENT}
+- hideKeyboard
+- tapOn:
+    text: Paid
+    index: 0
+- extendedWaitUntil:
+    visible: ${CLIENT}.*Paid.*
+    timeout: 30000
+- takeScreenshot: search
