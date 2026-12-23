@@ -107,6 +107,8 @@ app/
   main.py          App setup: middleware (security headers, request IDs, access log), /healthz, /readyz, /tasks/daily, routing
   mcp_server.py    FastMCP tools and the /mcp endpoint (Bearer or secret link, rate limited)
   oauth.py         OAuth authorization server for MCP clients, built on the MCP SDK's auth routes, state in Postgres
+  api.py           JSON API for the mobile app (/api/v1), same OAuth tokens
+  push.py          Overdue notifications through Expo's push service (off by default)
   accounts.py      Email-link and GitHub sign-in, sign-up, welcome step
   web.py           Pages: dashboard, editor, clients, recurring, settings, consent, public invoice, PDF
   services.py      Invoice, client, token and recurring logic, shared by the web app and the MCP tools
@@ -117,7 +119,8 @@ app/
   mail.py          Brevo client (swapped for an outbox in tests)
   migrate.py       Runs Alembic on start, stamping pre-migration databases
   audit.py, ratelimit.py, logs.py, auth.py, validation.py, upi.py, models.py, db.py, seed.py
-migrations/        Alembic: 0001 is the original schema, 0002 adds everything above
+migrations/        Alembic: 0001 is the original schema, 0002 adds everything above, 0003 adds phones for push
+mobile/            Expo + React Native app (see Mobile app)
 ```
 
 - **One process** serves the website, the OAuth server and the MCP server. MCP is stateless (JSON responses, no in-memory sessions), so Claude's next call still works after the free instance sleeps and restarts.
@@ -143,7 +146,7 @@ TEST_DATABASE_URL=postgresql://... pytest -q # against Postgres
 ruff check . && ruff format --check .
 ```
 
-**244 tests.** They cover:
+**262 tests.** They cover:
 - **GST:** checksums, place of supply in every case (same state, union territory, other state, export), rounding and the FY rollover.
 - **Money:** amount in words up to crores.
 - **Accounts:** email-link and GitHub sign-in (GitHub is mocked), the CSRF token, rate limits and the audit log.
@@ -151,10 +154,11 @@ ruff check . && ruff format --check .
 - **OAuth:** the full flow, including PKCE failure, wrong resource, refresh rotation and reuse detection, and revocation.
 - **MCP:** every tool over real HTTP JSON-RPC, idempotent create, tool annotations, revoked links.
 - **Features:** recurring invoices (each period issued once, catch-up), reminders (schedule, once per kind, opt-out) and PDFs (they open and include ₹ and IGST).
+- **Mobile API:** sign-in tokens, isolation between users, edit conflicts, partial updates that never wipe client details, and push notices sent once per invoice.
 - **Migrations:** a pre-migration database upgrades with its tokens and invoices still working; the models match the migrations; a downgrade and re-upgrade round trip works.
 - The no-AI scan.
 
-CI (`.github/workflows/ci.yml`) runs ruff and the suite on SQLite and on PostgreSQL 17. A second job then boots the app and runs both smoke scripts against it.
+CI (`.github/workflows/ci.yml`) runs ruff and the suite on SQLite and on PostgreSQL 17. A second job then boots the app and runs both smoke scripts against it. A third checks the [mobile app](#mobile-app): lint, types, tests, and that its API client matches the backend.
 
 ### What was verified with real MCP clients
 

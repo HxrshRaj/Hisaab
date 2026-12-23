@@ -301,3 +301,27 @@ class Reminder(Base):
     kind: Mapped[str] = mapped_column(String(20))  # due_soon | overdue_1 | overdue_7 | manual-<n>
     to_email: Mapped[str] = mapped_column(String(200))
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class PushDevice(Base):
+    """A phone that asked for push notifications. The Expo token identifies the app install."""
+
+    __tablename__ = "push_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token: Mapped[str] = mapped_column(String(200), unique=True)
+    platform: Mapped[str] = mapped_column(String(10), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class PushNotice(Base):
+    """One row per overdue notice, so an invoice is never announced twice at the same stage."""
+
+    __tablename__ = "push_notices"
+    __table_args__ = (UniqueConstraint("invoice_id", "kind", name="uq_push_notices_invoice_kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    sent_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

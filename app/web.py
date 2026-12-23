@@ -1,6 +1,7 @@
 """The pages people see."""
 
 import hashlib
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -116,6 +117,10 @@ def flash(request: Request, message: str, kind: str = "ok") -> None:
 
 def public_url(invoice: Invoice) -> str:
     return f"{PUBLIC_BASE_URL}/i/{invoice.slug}"
+
+
+NATIVE_SCHEME = re.compile(r"[a-z][a-z0-9+.-]*")
+UNSAFE_SCHEMES = {"javascript", "data", "vbscript", "blob", "file", "about"}
 
 
 # --- Landing and login -------------------------------------------------------
@@ -264,7 +269,7 @@ class SubmittedInvoice:
         try:
             form = InvoiceForm.model_validate(self.fields)
         except ValidationError as error:
-            raise HisaabError(form_errors(error)) from error
+            raise HisaabError(form_errors(error.errors())) from error
         return {name: getattr(form, name) for name in InvoiceForm.model_fields}
 
 
@@ -293,10 +298,10 @@ FIELD_NAMES = {
 }
 
 
-def form_errors(error: ValidationError) -> str:
+def form_errors(problems: list[dict]) -> str:
     """Like friendly_errors, but in the words used on the page."""
     sentences = []
-    for item in error.errors():
+    for item in problems:
         loc = item["loc"]
         message = item["msg"].removeprefix("Value error, ")
         if len(loc) == 3:
@@ -482,7 +487,7 @@ def save_settings(
     try:
         changed = services.update_profile(db, user, "human", ProfileUpdate(**fields))
     except ValidationError as error:
-        return show_settings(request, db, user, fields, form_errors(error))
+        return show_settings(request, db, user, fields, form_errors(error.errors()))
     if changed:
         audit.record(db, "profile_updated", user.id, request, ", ".join(changed))
         db.commit()
@@ -551,7 +556,10 @@ def save_welcome(
         services.update_profile(db, user, "human", ProfileUpdate(**fields))
     except ValidationError as error:
         return render(
-            request, "welcome.html", {"user": user, "fields": fields, "error": form_errors(error)}, 422
+            request,
+            "welcome.html",
+            {"user": user, "fields": fields, "error": form_errors(error.errors())},
+            422,
         )
     flash(request, "You're set up. Create an invoice here, or connect Claude from Settings.")
     return go("/dashboard")
@@ -597,7 +605,7 @@ def _save_client(request, db, user, client, form: dict):
         saved = services.save_client(db, user, data, client)
     except ValidationError as error:
         db.rollback()
-        context = {"user": user, "client": client, "fields": form, "error": form_errors(error)}
+        context = {"user": user, "client": client, "fields": form, "error": form_errors(error.errors())}
         return render(request, "client_edit.html", context, 422)
     except HisaabError as error:
         db.rollback()
@@ -761,7 +769,7 @@ def create_recurring(
         )
     except (ValidationError, HisaabError, ValueError) as error:
         db.rollback()
-        message = form_errors(error) if isinstance(error, ValidationError) else str(error)
+        message = form_errors(error.errors()) if isinstance(error, ValidationError) else str(error)
         context = {"user": user, "fields": fields, "clients": services.clients_of(db, user), "error": message}
         return render(request, "recurring_edit.html", context, 422)
     services.run_recurring(db, user=user)  # issue today's invoice straight away if it starts today
@@ -830,6 +838,8 @@ def consent_page(
     target = urlsplit(context["data"]["redirect_uri"])
     if target.scheme in ("http", "https") and target.netloc:
         response.headers["Content-Security-Policy"] = csp(f"{target.scheme}://{target.netloc}")
+    elif NATIVE_SCHEME.fullmatch(target.scheme) and target.scheme not in UNSAFE_SCHEMES:
+        response.headers["Content-Security-Policy"] = csp(f"{target.scheme}:")  # a phone app's callback
     return response
 
 

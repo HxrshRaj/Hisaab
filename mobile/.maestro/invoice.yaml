@@ -1,0 +1,70 @@
+# The main path, end to end: sign in through the browser, create an invoice, send it, mark it paid.
+# Needs the app built against a local server; see "Mobile app" in the README.
+appId: com.hxrshraj.hisaab
+name: Create an invoice and get paid
+env:
+  CLIENT: Maestro Test Client
+---
+- launchApp:
+    clearState: true
+- tapOn: Sign in
+
+# Hisaab's own page, in the system browser
+- extendedWaitUntil:
+    visible: Log in or sign up
+    timeout: 60000
+- tapOn: Log in with a password.*
+- scrollUntilVisible:
+    element: Password
+- tapOn:
+    below: Log in with a password.*
+    text: Email
+- inputText: demo@hisaab.app
+- tapOn: Password
+- inputText: hisaab-demo-2026
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: Allow
+    timeout: 30000
+- tapOn: Allow
+
+# Dashboard
+- extendedWaitUntil:
+    visible: Outstanding.*
+    timeout: 30000
+- takeScreenshot: dashboard
+
+# Validation, then a real invoice
+- tapOn: New invoice
+- scrollUntilVisible:
+    element: Save draft
+- tapOn: Save draft
+- scrollUntilVisible:
+    element: Client name
+    direction: UP
+- takeScreenshot: validation
+- tapOn: Client name
+- inputText: ${CLIENT}
+- hideKeyboard
+- tapOn: Item 1 description
+- inputText: Website redesign
+- hideKeyboard
+- tapOn: Item 1 price (₹)
+- inputText: "45000"
+- hideKeyboard
+- scrollUntilVisible:
+    element: Total ₹53,100.00
+- takeScreenshot: new-invoice
+- tapOn: Save draft
+
+# Detail: send, then mark paid. Both ask first.
+- extendedWaitUntil:
+    visible: Mark as sent
+    timeout: 30000
+- tapOn: Mark as sent
+- tapOn: MARK AS SENT|Mark as sent
+- extendedWaitUntil:
+    visible: Mark as paid
+    timeout: 30000
+- takeScreenshot: detail
+- tapOn: Mark as paid

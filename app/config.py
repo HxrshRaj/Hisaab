@@ -48,6 +48,11 @@ MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
 MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "Hisaab").strip()
 EMAIL_ENABLED = bool(BREVO_API_KEY and MAIL_FROM)
 
+# Phone push notifications for overdue invoices, through Expo's free push service. Off by default.
+PUSH_ENABLED = os.getenv("PUSH_ENABLED", "0") == "1"
+# Only needed if "enhanced security for push notifications" is switched on in the Expo project.
+EXPO_ACCESS_TOKEN = os.getenv("EXPO_ACCESS_TOKEN", "").strip()
+
 # The daily job (recurring invoices, reminders) is called by a scheduler with this secret.
 CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
 
