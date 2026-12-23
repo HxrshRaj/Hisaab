@@ -71,6 +71,42 @@ The free server sleeps after 15 idle minutes, and the first request after that t
 - **Logs and health checks:** JSON logs with a request ID that also goes to the browser as `X-Request-ID`. `/healthz` is for liveness and `/readyz` checks the database and the schema version.
 - Operator notes (backups, the daily job, rotating secrets) are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+## Mobile app
+
+An Expo and React Native app (TypeScript) for the same account and invoices, in [`mobile/`](mobile).
+
+**[Download the Android APK](https://github.com/HxrshRaj/Hisaab/releases/tag/mobile-v1.0.0)** (Android 7 or later; your phone will ask you to allow installs from the browser). It talks to the live demo. Sign in with `demo@hisaab.app` and `hisaab-demo-2026`.
+
+<p>
+<img src="docs/mobile/dashboard.png" width="180" alt="Dashboard: outstanding, overdue and paid this month">
+<img src="docs/mobile/invoices.png" width="180" alt="Invoice list with search and status filters">
+<img src="docs/mobile/detail.png" width="180" alt="Invoice detail with mark as paid and share buttons">
+<img src="docs/mobile/new-invoice.png" width="180" alt="New invoice form with a live total">
+<img src="docs/mobile/dark-invoices.png" width="180" alt="Invoice list in dark mode">
+</p>
+
+Screenshots from the end-to-end test, on an Android 14 emulator.
+
+- **Sign in** opens Hisaab's own page in the browser, using the same OAuth 2.1 + PKCE flow as Claude. The app never sees the password, and keeps its tokens in the phone's secure storage.
+- **Invoices:** search, filter, create, edit, mark as sent or paid (it asks first), and share the public link or the PDF from the phone's share sheet.
+- **Dashboard:** outstanding, overdue and paid this month.
+- **Offline:** invoices you have loaded stay readable. Changes show at once and roll back if the server refuses them.
+- **Typed end to end:** the client's types are generated from the backend's OpenAPI schema, and CI fails if they drift.
+- **Dark mode** follows the phone, and controls have screen-reader labels.
+- **Overdue notifications** go through Expo's free push service. They are off until the server has `PUSH_ENABLED=1` and the app is built with an Expo project ID.
+
+```
+cd mobile
+npm ci
+npm test && npm run lint && npm run typecheck
+adb reverse tcp:8000 tcp:8000                                     # lets the emulator reach a server on this computer
+EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo run:android   # leave the variable out to use the live demo
+```
+
+CI builds the app, starts an Android 14 emulator and runs [this Maestro flow](mobile/.maestro/invoice.yaml) against a local server: sign in, create an invoice, send it, mark it paid, then find it by search and filter.
+
+**iOS has not been run.** It needs a Mac. CI generates the iOS project from the config to check it is valid, but nothing has compiled or opened it.
+
 ## MCP tools
 
 | Tool | Annotations | What it does |
@@ -107,6 +143,8 @@ app/
   main.py          App setup: middleware (security headers, request IDs, access log), /healthz, /readyz, /tasks/daily, routing
   mcp_server.py    FastMCP tools and the /mcp endpoint (Bearer or secret link, rate limited)
   oauth.py         OAuth authorization server for MCP clients, built on the MCP SDK's auth routes, state in Postgres
+  api.py           JSON API for the mobile app (/api/v1), same OAuth tokens
+  push.py          Overdue notifications through Expo's push service (off by default)
   accounts.py      Email-link and GitHub sign-in, sign-up, welcome step
   web.py           Pages: dashboard, editor, clients, recurring, settings, consent, public invoice, PDF
   services.py      Invoice, client, token and recurring logic, shared by the web app and the MCP tools
@@ -117,7 +155,9 @@ app/
   mail.py          Brevo client (swapped for an outbox in tests)
   migrate.py       Runs Alembic on start, stamping pre-migration databases
   audit.py, ratelimit.py, logs.py, auth.py, validation.py, upi.py, models.py, db.py, seed.py
-migrations/        Alembic: 0001 is the original schema, 0002 adds everything above, 0003 "sign out everywhere"
+migrations/        Alembic: 0001 is the original schema, 0002 adds everything above, 0003 adds phones for push,
+                   0004 "sign out everywhere"
+mobile/            Expo + React Native app (see Mobile app)
 ```
 
 - **One process** serves the website, the OAuth server and the MCP server. MCP is stateless (JSON responses, no in-memory sessions), so Claude's next call still works after the free instance sleeps and restarts.
@@ -147,7 +187,7 @@ TEST_DATABASE_URL=postgresql://... pytest -q # against Postgres
 ruff check . && ruff format --check .
 ```
 
-**278 tests** (10 of them need Postgres). They cover:
+**297 tests** (10 of them need Postgres). They cover:
 - **GST:** checksums, place of supply in every case (same state, union territory, other state, export), rounding and the FY rollover.
 - **Money:** amount in words up to crores.
 - **Accounts:** email-link and GitHub sign-in (GitHub is mocked), the CSRF token, rate limits and the audit log.
@@ -155,11 +195,12 @@ ruff check . && ruff format --check .
 - **OAuth:** the full flow, including PKCE failure, wrong resource, refresh rotation and reuse detection, and revocation.
 - **MCP:** every tool over real HTTP JSON-RPC, idempotent create, tool annotations, revoked links.
 - **Features:** recurring invoices (each period issued once, catch-up), reminders (schedule, once per kind, opt-out) and PDFs (they open and include ₹ and IGST).
+- **Mobile API:** sign-in tokens, isolation between users, edit conflicts, partial updates that never wipe client details, and push notices sent once per invoice.
 - **Migrations:** a pre-migration database upgrades with its tokens and invoices still working; the models match the migrations; a downgrade and re-upgrade round trip works.
 - **Security design:** every fix in the [design review](docs/security/design-review.md), and what the restricted database role can and can't do.
 - The no-AI scan.
 
-CI (`.github/workflows/ci.yml`) runs ruff and the suite on SQLite and on PostgreSQL 17. A second job then boots the app and runs both smoke scripts against it.
+CI (`.github/workflows/ci.yml`) runs ruff and the suite on SQLite and on PostgreSQL 17. A second job then boots the app and runs both smoke scripts against it. A third checks the [mobile app](#mobile-app): lint, types, tests, and that its API client matches the backend.
 
 ### What was verified with real MCP clients
 

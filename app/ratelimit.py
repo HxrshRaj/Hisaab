@@ -16,6 +16,7 @@ LIMITS: dict[str, tuple[int, int]] = {
     "signup": (5, 3600),
     "mcp": (120, 60),
     "oauth": (30, 60),
+    "api": (240, 60),
     "public": (60, 60),
     "pdf": (20, 60),
 }

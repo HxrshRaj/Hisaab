@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import mail, services
+from app import mail, push, services
 from app.clock import format_date, today, utcnow
 from app.config import DEMO_EMAIL, PUBLIC_BASE_URL
 from app.models import Client, Invoice, Reminder, User
@@ -142,10 +142,17 @@ def send_now(db: Session, invoice: Invoice) -> None:
 class DailyResult:
     invoices_issued: int
     reminders_sent: int
+    pushes_sent: int = 0
 
 
 def run_daily(db: Session, on: date | None = None) -> DailyResult:
     issued = services.run_recurring(db, on)
     sent = send_due_reminders(db, on)
-    logger.info("Daily job: %s recurring invoices issued, %s reminders sent", len(issued), sent)
-    return DailyResult(len(issued), sent)
+    pushed = push.notify_overdue(db, on)
+    logger.info(
+        "Daily job: %s recurring invoices issued, %s reminders sent, %s phone notices sent",
+        len(issued),
+        sent,
+        pushed,
+    )
+    return DailyResult(len(issued), sent, pushed)

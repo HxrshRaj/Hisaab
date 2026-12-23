@@ -36,5 +36,7 @@ services:
         sync: false
       - key: CRON_SECRET # shared with the GitHub Actions daily job
         sync: false
+      - key: PUSH_ENABLED # "1" sends overdue notifications to phones with the mobile app
+        sync: false
       - key: TRUSTED_PROXY_HOPS # reverse proxies in front of the app (Render adds one)
         value: "1"

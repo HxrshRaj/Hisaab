@@ -19,9 +19,17 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.routing import Route
 
-from app import accounts, audit, logs, mcp_server, migrate, oauth, reminders, web
+from app import accounts, api, audit, logs, mcp_server, migrate, oauth, reminders, web
 from app.auth import CsrfFailed, LoginRequired
-from app.config import CRON_SECRET, IS_PRODUCTION, LOG_FORMAT, MIGRATE_ON_START, SECRET_KEY, SEED_DEMO
+from app.config import (
+    CRON_SECRET,
+    IS_PRODUCTION,
+    LOG_FORMAT,
+    MIGRATE_ON_START,
+    PUSH_ENABLED,
+    SECRET_KEY,
+    SEED_DEMO,
+)
 from app.db import Base, SessionLocal, engine
 from app.ratelimit import limiter
 from app.seed import seed_demo
@@ -82,7 +90,7 @@ if IS_PRODUCTION:
 
 # Called by machines (MCP and OAuth clients, the scheduler), not by forms, so no Origin check.
 OAUTH_PATHS = ("/register", "/authorize", "/token", "/revoke")
-NO_ORIGIN_CHECK = ("/mcp", "/token", "/register", "/revoke", "/authorize", "/tasks/")
+NO_ORIGIN_CHECK = ("/api/", "/mcp", "/token", "/register", "/revoke", "/authorize", "/tasks/")
 
 
 @app.middleware("http")
@@ -142,6 +150,8 @@ async def csrf_failed(request: Request, error: CsrfFailed):
 
 @app.exception_handler(HTTPException)
 async def error_page(request: Request, error: HTTPException):
+    if request.url.path.startswith("/api/"):
+        return api.error_response(error.status_code, error.detail, error.headers)
     response = web.render(request, "error.html", {"code": error.status_code}, error.status_code)
     if error.headers:
         response.headers.update(error.headers)
@@ -150,6 +160,8 @@ async def error_page(request: Request, error: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def bad_address(request: Request, error: RequestValidationError):
+    if request.url.path.startswith("/api/"):
+        return api.validation_response(error)
     return web.render(request, "error.html", {"code": 404}, 404)
 
 
@@ -191,11 +203,15 @@ async def daily_job(request: Request):
             return reminders.run_daily(db)
 
     result = await anyio.to_thread.run_sync(work)
-    return {"invoices_issued": result.invoices_issued, "reminders_sent": result.reminders_sent}
+    counts = {"invoices_issued": result.invoices_issued, "reminders_sent": result.reminders_sent}
+    if PUSH_ENABLED:
+        counts["pushes_sent"] = result.pushes_sent
+    return counts
 
 
 for route in oauth.routes():
     app.router.routes.append(route)
+app.include_router(api.router)
 app.include_router(accounts.router)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

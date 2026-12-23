@@ -30,7 +30,7 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.routes import create_auth_routes, create_protected_resource_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
-from pydantic import AnyHttpUrl
+from pydantic import AnyHttpUrl, AnyUrl
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -146,7 +146,7 @@ class HisaabOAuthProvider:
                 expires_at=row.expires_at.timestamp(),
                 client_id=row.client_id,
                 code_challenge=row.code_challenge,
-                redirect_uri=AnyHttpUrl(row.redirect_uri),
+                redirect_uri=AnyUrl(row.redirect_uri),  # native apps use a custom scheme (RFC 8252)
                 redirect_uri_provided_explicitly=row.redirect_uri_provided_explicitly,
                 resource=row.resource,
                 subject=str(row.user_id),

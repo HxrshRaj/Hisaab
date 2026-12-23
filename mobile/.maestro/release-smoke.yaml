@@ -1,0 +1,9 @@
+appId: com.hxrshraj.hisaab
+name: The published build opens
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Sign in
+    timeout: 60000
+- takeScreenshot: release-sign-in

@@ -30,7 +30,7 @@ becomes a hashed "Original link" in Settings, so MCP URLs already pasted into Cl
 working. It never drops a column. `alembic downgrade 0001` reverses it, but loses everything
 created after the upgrade (OAuth grants, reminders, recurring schedules, GST fields).
 
-Migration `0003` adds one column, `users.session_epoch` ("Sign out everywhere").
+Migration `0004` adds one column, `users.session_epoch` ("Sign out everywhere").
 
 If `MIGRATION_DATABASE_URL` is set, migrations use it and the app itself runs as the restricted
 role in `DATABASE_URL`. Setup steps: [design review, R8](security/design-review.md#finishing-r8-on-the-live-database).
