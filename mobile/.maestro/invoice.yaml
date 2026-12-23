@@ -60,7 +60,7 @@ env:
 - inputText: "45000"
 - hideKeyboard
 - scrollUntilVisible:
-    element: Total ₹53,100.00
+    element: Total ₹53,100
 - takeScreenshot: new-invoice
 - tapOn: Save draft
 
