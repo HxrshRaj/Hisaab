@@ -86,17 +86,23 @@ env:
     timeout: 30000
 - takeScreenshot: paid
 
-# The list finds it by name and by status
+# Search finds it, a filter that doesn't fit hides it, and one tap brings everything back
 - back
 - tapOn: Invoices.*
 - takeScreenshot: invoices
 - tapOn: Search by client or invoice number
 - inputText: ${CLIENT}
 - hideKeyboard
-- tapOn:
-    text: Paid
-    index: 0
 - extendedWaitUntil:
-    visible: ${CLIENT}.*Paid.*
+    notVisible: Nila Skincare.*
     timeout: 30000
+- assertVisible: ${CLIENT}.*Paid.*
 - takeScreenshot: search
+- tapOn: Overdue
+- extendedWaitUntil:
+    visible: No invoices match
+    timeout: 30000
+- tapOn: Show all invoices
+- extendedWaitUntil:
+    visible: Nila Skincare.*
+    timeout: 30000
