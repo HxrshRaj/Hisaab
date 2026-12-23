@@ -26,7 +26,6 @@ function Screens() {
       <Stack.Protected guard={status === 'signed-out'}>
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Screen name="oauth" options={{ headerShown: false }} />
     </Stack>
   );
 }

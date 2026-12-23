@@ -7,6 +7,10 @@ env:
 ---
 - launchApp:
     clearState: true
+- extendedWaitUntil:
+    visible: Sign in
+    timeout: 60000
+- takeScreenshot: sign-in
 - tapOn: Sign in
 
 # Hisaab's own page, in the system browser

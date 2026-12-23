@@ -37,20 +37,30 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+      - name: Reuse the APK if nothing that goes into it has changed
+        id: apk
+        uses: actions/cache@v4
+        with:
+          path: hisaab-${{ matrix.name }}.apk
+          key: apk-${{ matrix.name }}-${{ hashFiles('mobile/src/**', 'mobile/assets/**', 'mobile/package-lock.json', 'mobile/app.config.ts', '.github/workflows/mobile-android.yml') }}
       - uses: actions/setup-node@v4
+        if: steps.apk.outputs.cache-hit != 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - uses: actions/setup-java@v4
+        if: steps.apk.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci
-      - run: npx expo prebuild --platform android --no-install
+        if: steps.apk.outputs.cache-hit != 'true'
       - name: Build the APK
+        if: steps.apk.outputs.cache-hit != 'true'
         run: |
+          npm ci
+          npx expo prebuild --platform android --no-install
           cd android
           ./gradlew :app:assembleRelease -PreactNativeArchitectures=${{ matrix.abis }} --console=plain
           mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/hisaab-${{ matrix.name }}.apk"
