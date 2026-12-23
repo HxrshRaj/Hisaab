@@ -17,7 +17,7 @@ adb shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run'
 
 adb install -r hisaab-e2e.apk
 # Maestro keeps its screenshots in hidden folders, which artifact uploads skip.
-trap 'find "$OUT" "$HOME/.maestro/tests" -name "*.png" -path "*.maestro*" -exec cp {} "$OUT" \; ; adb exec-out screencap -p > "$OUT/last-screen.png"; adb logcat -d -t 2000 > "$OUT/logcat.txt"' EXIT
+trap 'find "$OUT" "$HOME/.maestro/tests" -name "*.png" -path "*.maestro*" -exec cp {} "$OUT" \; || true; adb exec-out screencap -p > "$OUT/last-screen.png" || true; adb logcat -d -t 2000 > "$OUT/logcat.txt" || true' EXIT
 cd "$OUT" # takeScreenshot writes to the current folder
 maestro test --format junit --output "$OUT/report.xml" --debug-output "$OUT/debug" "$FLOWS/invoice.yaml"
 

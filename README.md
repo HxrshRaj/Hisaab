@@ -71,6 +71,42 @@ The free server sleeps after 15 idle minutes, and the first request after that t
 - **Logs and health checks:** JSON logs with a request ID that also goes to the browser as `X-Request-ID`. `/healthz` is for liveness and `/readyz` checks the database and the schema version.
 - Operator notes (backups, the daily job, rotating secrets) are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+## Mobile app
+
+An Expo and React Native app (TypeScript) for the same account and invoices, in [`mobile/`](mobile).
+
+**[Download the Android APK](https://github.com/HxrshRaj/Hisaab/releases/tag/mobile-v1.0.0)** (Android 7 or later; your phone will ask you to allow installs from the browser). It talks to the live demo. Sign in with `demo@hisaab.app` and `hisaab-demo-2026`.
+
+<p>
+<img src="docs/mobile/dashboard.png" width="180" alt="Dashboard: outstanding, overdue and paid this month">
+<img src="docs/mobile/invoices.png" width="180" alt="Invoice list with search and status filters">
+<img src="docs/mobile/detail.png" width="180" alt="Invoice detail with mark as paid and share buttons">
+<img src="docs/mobile/new-invoice.png" width="180" alt="New invoice form with a live total">
+<img src="docs/mobile/dark-invoices.png" width="180" alt="Invoice list in dark mode">
+</p>
+
+Screenshots from the end-to-end test, on an Android 14 emulator.
+
+- **Sign in** opens Hisaab's own page in the browser, using the same OAuth 2.1 + PKCE flow as Claude. The app never sees the password, and keeps its tokens in the phone's secure storage.
+- **Invoices:** search, filter, create, edit, mark as sent or paid (it asks first), and share the public link or the PDF from the phone's share sheet.
+- **Dashboard:** outstanding, overdue and paid this month.
+- **Offline:** invoices you have loaded stay readable. Changes show at once and roll back if the server refuses them.
+- **Typed end to end:** the client's types are generated from the backend's OpenAPI schema, and CI fails if they drift.
+- **Dark mode** follows the phone, and controls have screen-reader labels.
+- **Overdue notifications** go through Expo's free push service. They are off until the server has `PUSH_ENABLED=1` and the app is built with an Expo project ID.
+
+```
+cd mobile
+npm ci
+npm test && npm run lint && npm run typecheck
+adb reverse tcp:8000 tcp:8000                                     # lets the emulator reach a server on this computer
+EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo run:android   # leave the variable out to use the live demo
+```
+
+CI builds the app, starts an Android 14 emulator and runs [this Maestro flow](mobile/.maestro/invoice.yaml) against a local server: sign in, create an invoice, send it, mark it paid, then find it by search and filter.
+
+**iOS has not been run.** It needs a Mac. CI generates the iOS project from the config to check it is valid, but nothing has compiled or opened it.
+
 ## MCP tools
 
 | Tool | Annotations | What it does |
